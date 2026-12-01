@@ -14,8 +14,11 @@ def gitCmd = { String... args ->
     try {
         def proc = args.execute(null, rootDir)
         def out = new StringBuilder()
-        proc.consumeProcessOutput(out, null)
-        proc.waitFor()
+        def err = new StringBuilder()
+        // waitForProcessOutput blocks until stdout is fully read; the old
+        // consumeProcessOutput()+waitFor() raced and sometimes returned "",
+        // which silently fell back to versionCode 1 / sha "unknown".
+        proc.waitForProcessOutput(out, err)
         return proc.exitValue() == 0 ? out.toString().trim() : null
     } catch (Exception ignored) {
         return null
@@ -27,7 +30,12 @@ if (gitCmd("git", "rev-parse", "--is-shallow-repository") == "true") {
     throw new GradleException("Shallow git clone: versionCode (commit count) would be wrong and " +
         "the APK could not upgrade an existing install. Run `git fetch --unshallow` first.")
 }
-def gitCommitCount = (gitCmd("git", "rev-list", "--count", "HEAD") ?: "1").toInteger()
+def gitCommitCountStr = gitCmd("git", "rev-list", "--count", "HEAD")
+if (!gitCommitCountStr) {
+    throw new GradleException("Could not read the git commit count for versionCode; " +
+        "an APK built with a wrong versionCode could not upgrade an existing install.")
+}
+def gitCommitCount = gitCommitCountStr.toInteger()
 def gitShortSha = gitCmd("git", "rev-parse", "--short=7", "HEAD") ?: "unknown"
 
 // Engine version from the CMake source of truth (cmake_modules/version.cmake)
