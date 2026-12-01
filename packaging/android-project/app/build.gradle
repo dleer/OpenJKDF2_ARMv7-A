@@ -9,7 +9,7 @@ else {
 
 // Derive versioning from git: versionCode is the total commit count
 // (monotonic, so every build counts as an update and launcher/package-info
-// caches invalidate), versionName is "<latest tag>.<commit count>".
+// caches invalidate), versionName is "<engine version>-<abi>.<count>+<sha>".
 def gitCmd = { String... args ->
     try {
         def proc = args.execute(null, rootDir)
@@ -21,8 +21,32 @@ def gitCmd = { String... args ->
         return null
     }
 }
+// A shallow clone undercounts commits, giving a versionCode LOWER than an
+// already-installed build -- Android then refuses the upgrade. Fail loudly.
+if (gitCmd("git", "rev-parse", "--is-shallow-repository") == "true") {
+    throw new GradleException("Shallow git clone: versionCode (commit count) would be wrong and " +
+        "the APK could not upgrade an existing install. Run `git fetch --unshallow` first.")
+}
 def gitCommitCount = (gitCmd("git", "rev-list", "--count", "HEAD") ?: "1").toInteger()
-def gitLatestTag = gitCmd("git", "describe", "--tags", "--abbrev=0") ?: "untagged"
+def gitShortSha = gitCmd("git", "rev-parse", "--short=7", "HEAD") ?: "unknown"
+
+// Engine version from the CMake source of truth (cmake_modules/version.cmake)
+def engineVersion = "0.0.0"
+def versionCmake = new File(rootDir, "../../cmake_modules/version.cmake")
+if (versionCmake.exists()) {
+    def m = (versionCmake.text =~ /OPENJKDF2_PROJECT_VERSION\s+([0-9.]+)/)
+    if (m.find()) engineVersion = m.group(1)
+}
+// Which native ABI this APK carries, for the version label (set by the build scripts)
+def abiLabel = System.getenv("OPENJKDF2_ABI_LABEL") ?: "android"
+
+// Stable signing key. Android only installs an update over an existing app if
+// both are signed with the same key; the auto-generated debug key differs per
+// machine (and per CI runner), so every CI build would need an uninstall.
+// When these env vars are set (CI: from repository secrets) every build is
+// signed with the same key.
+def stableKeystore = System.getenv("OPENJKDF2_KEYSTORE")
+def hasStableKey = stableKeystore != null && !stableKeystore.isEmpty() && new File(stableKeystore).exists()
 
 android {
     if (buildAsApplication) {
@@ -33,7 +57,7 @@ android {
         minSdkVersion 19
         targetSdkVersion 34
         versionCode gitCommitCount
-        versionName "${gitLatestTag}.${gitCommitCount}"
+        versionName "${engineVersion}-${abiLabel}.${gitCommitCount}+${gitShortSha}"
         externalNativeBuild {
             ndkBuild {
                 arguments "APP_PLATFORM=android-19"
@@ -46,8 +70,26 @@ android {
             // }
         }
     }
+    signingConfigs {
+        if (hasStableKey) {
+            stable {
+                storeFile file(stableKeystore)
+                storePassword System.getenv("OPENJKDF2_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("OPENJKDF2_KEY_ALIAS") ?: "openjkdf2"
+                keyPassword System.getenv("OPENJKDF2_KEY_PASSWORD") ?: System.getenv("OPENJKDF2_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (hasStableKey) {
+                signingConfig signingConfigs.stable
+            }
+        }
         release {
+            if (hasStableKey) {
+                signingConfig signingConfigs.stable
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

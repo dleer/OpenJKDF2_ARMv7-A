@@ -8,6 +8,7 @@
 set -e
 
 export OPENJKDF2_RELEASE_COMMIT=$(git log -1 --format="%H")
+export OPENJKDF2_ABI_LABEL=armv7
 export OPENJKDF2_RELEASE_COMMIT_SHORT=$(git rev-parse --short=8 HEAD)
 if [ -z "$JAVA_HOME" ] && [ -x /usr/libexec/java_home ]; then
     export JAVA_HOME=$(/usr/libexec/java_home -v 17)
