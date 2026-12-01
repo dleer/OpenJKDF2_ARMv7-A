@@ -1,5 +1,7 @@
 ## Building OpenJKDF2
 
+> **This fork only builds for 32-bit ARMv7 Android 7.0+.** Jump to [32-bit ARMv7 Android 7.0+ (armeabi-v7a)](#android-armv7); for building, it only needs that section. The other platform instructions below are kept from [upstream](https://github.com/shinyquagsire23/OpenJKDF2) for reference only: they are not built, tested or supported here, and CI in this fork only builds the Android ARMv7 APK.
+
 Building is currently tested primarily on Arch Linux, Ubuntu 20.04, and MacOS Monterey. Windows releases are cross-compiled using MinGW, however MSVC/Visual Studio is supported.
 
 ### 1) Install dependencies
@@ -203,7 +205,7 @@ The default deployment target is **iOS 18.0**, and Signing is ad-hoc by default.
 
 Targets 32-bit ARM (`armeabi-v7a`, NEON) at Android 7.0 / API 24, e.g. the NVIDIA Shield Tablet K1.
 
-**Easiest: let GitHub build it.** Every push to `master` and every pull request runs the *Android ARMv7 (Shield Tablet K1)* workflow (`.github/workflows/android-armv7.yml`). It builds the APK, checks that it only contains `armeabi-v7a` code and only links libraries that exist on Android 7, and attaches the APK to the run as the `OpenJKDF2-armeabi-v7a-apk` artifact (download it from the run's *Summary* page).
+**Easiest: let GitHub build it.** This is the only CI workflow in this fork. Every push to `master` and every pull request runs the *Android ARMv7 (Shield Tablet K1)* workflow (`.github/workflows/android-armv7.yml`). It builds the APK, checks that it only contains `armeabi-v7a` code and only links libraries that exist on Android 7, and attaches the APK to the run as the `OpenJKDF2-armeabi-v7a-apk` artifact (download it from the run's *Summary* page).
 
 **Building locally** needs the Android NDK (r27 tested), the Android SDK, JDK 17, CMake, Python 3 with `cogapp`, and a **full** (not shallow) git clone:
 ```

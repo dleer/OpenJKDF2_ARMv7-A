@@ -4,7 +4,7 @@
 
 ## [Latest ARMv7 Releases](https://github.com/dleer/OpenJKDF2_ARMv7-A/releases) | [Report a bug in this fork](https://github.com/dleer/OpenJKDF2_ARMv7-A/issues) | [Upstream OpenJKDF2](https://github.com/shinyquagsire23/OpenJKDF2)
 
-> **About this fork.** This is a fork of [shinyquagsire23/OpenJKDF2](https://github.com/shinyquagsire23/OpenJKDF2) that adds a **32-bit ARMv7-A (`armeabi-v7a`) Android build for Android 7.0+ (API 24)**, developed and tested on the **NVIDIA Shield Tablet K1** (Tegra K1) with the original **NVIDIA Shield Controller**. Upstream's Android build is 64-bit only and needs Android 12. Everything else (other platforms, engine status below) follows upstream; for issues that aren't specific to this ARMv7 build, please report them upstream.
+> **About this fork.** This is a fork of [shinyquagsire23/OpenJKDF2](https://github.com/shinyquagsire23/OpenJKDF2) that adds a **32-bit ARMv7-A (`armeabi-v7a`) Android build for Android 7.0+ (API 24)**, developed and tested on the **NVIDIA Shield Tablet K1** (Tegra K1) with the original **NVIDIA Shield Controller**. Upstream's Android build is 64-bit only and needs Android 12. This fork builds **only** that Android ARMv7 configuration; the engine itself and its progress (below) follow upstream, so engine bugs that also happen on upstream's platforms are best reported there.
 >
 > See [Android ARMv7 (Shield Tablet K1)](#android-armv7-shield-tablet-k1) for installing, controllers and updates, and [BUILDING.md](BUILDING.md#android-armv7) for building and releasing.
 
@@ -24,54 +24,30 @@ Launch the app once first so Android creates the `files/` folder.
 **Updating.** Every release is signed with the same key and carries an increasing version code, so a new APK installs over the old one and keeps your game data and saves. **Do not uninstall to update:** uninstalling deletes `Android/data/org.openjkdf2.app`, including your game data and saves (back it up with `adb pull /sdcard/Android/data/org.openjkdf2.app/files` first if you must). The installed version is shown in *Settings → Apps → OpenJKDF2* as `<engine version>-armv7.<build number>+<commit>`.
 
 **Fork-specific changes**, compared to upstream:
-- 32-bit ARMv7 / API 24 toolchain and build (`build_android_armv7.sh`), and CI that builds, verifies and signs the APK.
+- 32-bit ARMv7 / API 24 toolchain and build (`build_android_armv7.sh`), and CI that builds, verifies and signs the APK. Upstream's CI for other platforms was removed.
 - Fixes for 32-bit ARM: unaligned save/network packet access (crashed on the first autosave), a 32-bit timer overflow after ~35 min of device uptime, and an angle-table bounds check.
 - Android 7 compatibility: no `libnativewindow` dependency; audio falls back from AAudio to OpenSL ES (music was silent on Android 7).
 - Shield Controller support: SDL's HIDAPI Shield driver is disabled on Android (it claimed the controller over USB and detached it from Android's input system); real gamepads always take the first joystick slot; a physical pad overrides a profile's "disable joystick" setting on touch devices.
 
 ## About OpenJKDF2
 
-OpenJKDF2 is a function-by-function reimplementation of DF2 in C, with 64-bit ports to Windows 7+, macOS 10.15+, and Linux. Files are organized as closely to the original game as possible, based on symbols from the Grim Fandango Remaster Android/Linux/macOS port, as well as scattered assertions from various other games. It also contains the original versions of `byacc` and `flex` used for COG script parsing.
+OpenJKDF2 is a function-by-function reimplementation of DF2 in C (upstream ships ports to Windows, macOS, Linux and more; this fork builds only for 32-bit ARM Android, see [Platforms](#platforms)). Files are organized as closely to the original game as possible, based on symbols from the Grim Fandango Remaster Android/Linux/macOS port, as well as scattered assertions from various other games. It also contains the original versions of `byacc` and `flex` used for COG script parsing.
 
 OpenJKDF2 does *not* include any original game assets; a valid copy of JKDF2 is *required* and can be purchased from [GOG](https://www.gog.com/game/star_wars_jedi_knight_dark_forces_ii) or [Steam](https://store.steampowered.com/app/32380/STAR_WARS_Jedi_Knight_Dark_Forces_II/). The GOG version is recommended, since it is DRM-free and also includes the soundtrack in Ogg Vorbis format. If you'd like to try before you buy, a WebAssembly demo of OpenJKDF2 can be found at https://maxthomas.dev/openjkdf2/.
 
 Support for playing the original soundtrack from Ogg Vorbis files is primarily supported for the GOG and Steam versions of the game assets. Original disk soundtracks can also be loaded from `MUSIC/1/Track<2..8>.ogg` and `MUSIC/2/Track<2..12>.ogg` for each disk's soundtrack. If files are missing, it will instead attempt to use a GOG track number from `MUSIC/Track<12..32>.ogg`. Dumping the soundtrack from disks at install time is planned for a future release of OpenJKDF2, but is not currently implemented.
 
 ## Platforms
-OpenJKDF2 supports the following configurations:
+
+**This fork builds and supports exactly one configuration:**
 
 | Configuration | Renderer | Description |
 | --- | --- | --- |
-| 64-bit Windows/SDL2 | OpenGL 3.3 | 64-bit Windows compilation with SDL2 and OpenAL. DirectX dependencies are replaced with SDL2 and OpenAL. |
-| MacOS x86_64/AArch64 | OpenGL 3.3 | 64-bit MacOS compilation with SDL2 and OpenAL Soft. All release packages include both Intel and ARM64. |
-| 64-bit Linux/SDL2 | OpenGL 3.3 | 64-bit Linux compilation with SDL2 and OpenAL. |
-| ARM64 Android | OpenGL ES 3 | ARMv8 Android compilation with SDL2 and OpenAL Soft. |
-| ARMv7 Android 7.0+ *(this fork)* | OpenGL ES 3 | 32-bit `armeabi-v7a` Android (API 24+) compilation with SDL3 and OpenAL Soft. Tested on the NVIDIA Shield Tablet K1 with the Shield Controller. |
-| Nintendo DSi | Custom | Nintendo DSi port with hardware rendering, software audio. Extremely RAM-limited, supports emissive palettes. |
-| Dreamcast | Custom | KallistiOS+Dreamcast port with basic 3D rendering (no emissive palettes), HW accelerated audio including soundtrack and cutscenes. Extremely RAM-limited. |
-| 32-bit Windows/SDL2 | OpenGL 1.1 | Windows compilation with SDL2 and OpenAL Soft. DirectX dependencies are replaced with SDL2 and OpenAL. Targeting Windows XP ~ Windows 7 |
-| Emscripten/WebAssembly | WebGL 2/OpenGL ES 3 | WebAssembly with SDL2 and OpenAL. Runs in a web browser. Since WASM only supports 32-bit pointers, this will likely be less buggy than 64-bit, but less performant. |
+| ARMv7 Android 7.0+ | OpenGL ES 3 | 32-bit `armeabi-v7a` Android (API 24+) build with SDL3 and OpenAL Soft. Tested on the NVIDIA Shield Tablet K1 with the NVIDIA Shield Controller. |
 
-The following implementations are in-progress or planned:
+The engine source is shared with upstream, which also targets Windows, macOS, Linux, 64-bit Android, iOS, WebAssembly, Dreamcast and Nintendo DSi. Those platforms are **not built, tested or supported in this fork**; use [upstream OpenJKDF2](https://github.com/shinyquagsire23/OpenJKDF2) for them.
 
-| Configuration | Renderer | Description | Status |
-| --- | --- | --- | --- |
-| iOS | Metal? | Not a huge priority, but would be nice to have. | Not started |
-| Switch libnx | OpenGL ES 3 | Not a huge priority, but would be nice to have. | Not started |
-| 32-bit Windows/SDL2 | OpenGL 3.3 | Windows compilation with SDL2 and OpenAL. DirectX dependencies are replaced with SDL2 and OpenAL. Targeting Windows XP ~ Windows 7 | Not started |
-| 32-bit Windows/DirectX | Direct3D 3 | Faithful decompilation with original DirectX bindings/renderer. | Not started |
-
-The following configurations are deprecated:
-
-| Configuration | Renderer | Description |
-| --- | --- | --- |
-| x86 Linux/SDL2, mmap blobs | OpenGL 3.3 | 32-bit Linux compilation with SDL2 and OpenAL. JK.EXE is memory mapped into the process and used as a "binary blob"; Unimplemented functions will fall back to JK.EXE implementations. |
-| 32-bit Linux/SDL2, blobless | OpenGL 3.3 | 32-bit Linux compilation with SDL2 and OpenAL. The output executable is a swap-in replacement for JK.EXE, but will be missing functions and will crash on reaching unimplemented code. |
-| x86 Win32/MinGW DLL | Software/DirectX | Win32 hooked build, JK.EXE is patched to load `df2_reimpl.dll` execute `hook_init_win` before JK.EXE's `main` function. Unimplemented functions will fall back to JK.EXE implementations. `df2_reimpl_kvm.dll` is used for the KVM target |
-
-Linux building works on AArch64/RPi4 with llvmpipe, but V3D GLES has trouble with palettes.
-
-OpenJKDF2 requires game data from a licensed copy of Jedi Knight: Dark Forces II in order to run; No game assets are provided by OpenJKDF2. On Linux, paths and filenames may be case-sensitive. Your directory structure should look something like this:
+OpenJKDF2 requires game data from a licensed copy of Jedi Knight: Dark Forces II in order to run; No game assets are provided by OpenJKDF2. Paths and filenames are case-sensitive on Android. On the device, this tree goes in `/sdcard/Android/data/org.openjkdf2.app/files/jk1/` (`JK.EXE` and the `openjkdf2-64` binary shown below are not needed there). Your directory structure should look something like this:
 ```
 .
 ├── JK.EXE
