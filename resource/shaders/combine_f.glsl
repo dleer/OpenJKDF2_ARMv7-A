@@ -12,7 +12,7 @@ uniform sampler2D tex;   // scene color (RGBA8 or RGB10_A2)
 uniform sampler2D tex2;  // emissive (RGBA16F)
 uniform vec2 iResolution;
 uniform float param1;    // > 0.5: dither
-uniform float param2;    // unused
+uniform float param2;    // > 0.5: glow buffer not written (K1 diagnostic)
 uniform float param3;    // gamma
 uniform vec4 clearColor; // window clear color
 in vec4 f_color;
@@ -20,16 +20,18 @@ in vec2 f_uv;
 in vec3 f_coord;
 out vec4 fragColor;
 
-const float bayer4x4[16] = float[16](
-     0.0,  8.0,  2.0, 10.0,
-    12.0,  4.0, 14.0,  6.0,
-     3.0, 11.0,  1.0,  9.0,
-    15.0,  7.0, 13.0,  5.0);
+// 4x4 ordered (Bayer) threshold computed arithmetically: a constant-array
+// lookup per pixel cost ~2 ms on the Tegra K1, this is a few ALU ops.
+float bayer2(vec2 a)
+{
+    a = floor(a);
+    return fract(dot(a, vec2(0.5, a.y * 0.75)));
+}
 
 float orderedDither(vec2 fragCoord)
 {
-    ivec2 p = ivec2(mod(floor(fragCoord), 4.0));
-    return (bayer4x4[p.y * 4 + p.x] + 0.5) / 16.0 - 0.5; // -0.47 .. +0.47
+    float t = bayer2(0.5 * fragCoord) * 0.25 + bayer2(fragCoord); // 0 .. 15/16
+    return t + (0.5 / 16.0) - 0.5;                                // -0.47 .. +0.47
 }
 
 void main(void)
@@ -47,6 +49,7 @@ void main(void)
     // pass 2
     vec3 src2 = clamp(pow(max(emissive.rgb, vec3(0.0)), invGamma), 0.0, 1.0);
     float a2 = clamp(emissive.a, 0.0, 1.0);
+    if (param2 > 0.5) { src2 = vec3(0.0); a2 = 1.0; } // glow pass skipped
     vec4 result;
     result.rgb = clamp(src2 * a2 + dst1 * a2, 0.0, 1.0);
     result.a = clamp(a2 * a2 + dst1a * a2, 0.0, 1.0);

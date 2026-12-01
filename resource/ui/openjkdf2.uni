@@ -1,4 +1,4 @@
-MSGS 126          # <--- DON'T FORGET TO UPDATE THIS COUNT
+MSGS 130          # <--- DON'T FORGET TO UPDATE THIS COUNT
 
 #  "<key>"     <unused number>   "<string>"
 
@@ -57,6 +57,10 @@ MSGS 126          # <--- DON'T FORGET TO UPDATE THIS COUNT
    "GUIEXT_EN_DITHER_HINT"                0 "Add an ordered dither after gamma to hide banding (needs single-pass combine)."
    "GUIEXT_EN_GPU_TIMINGS"                0 "Show GPU timings"
    "GUIEXT_EN_GPU_TIMINGS_HINT"           0 "Show per-pass GPU time and frame time on screen and in the log."
+   "GUIEXT_EN_GLOW8"                      0 "8-bit glow buffer"
+   "GUIEXT_EN_GLOW8_HINT"                 0 "With bloom off, store the glow buffer at 8 bits per channel (4 fewer bytes per pixel)."
+   "GUIEXT_EN_SKIP_GLOW"                  0 "Skip glow (diagnostic)"
+   "GUIEXT_EN_SKIP_GLOW_HINT"             0 "Measure only: don't write the glow buffer. Lamps and screens lose their glow. Not saved."
 
 # TWL-only for now
    "GUIEXT_EN_EMISSIVE_TEXTURES"          0 "Enable emissive textures"

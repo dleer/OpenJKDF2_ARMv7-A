@@ -151,6 +151,8 @@ extern int jkPlayer_bSinglePassCombine; // Added: Tegra K1 render options
 extern int jkPlayer_bSceneColor10;
 extern int jkPlayer_bDither;
 extern int jkPlayer_bShowGpuTimings;
+extern int jkPlayer_bGlow8;
+extern int jkPlayer_bSkipGlowDiag;
 extern flex_t jkPlayer_gamma;
 extern flex_t jkPlayer_hudScale;
 extern flex_t jkPlayer_crosshairLineWidth;

@@ -113,6 +113,8 @@ int std3D_ClearZBuffer();
 int std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is_alpha_tex, int no_alpha);
 void std3D_DrawMenu();
 void std3D_DrawSceneFbo();
+void std3D_K1_BeforeSwap(void); // Added: K1 timing (ends the UI query)
+void std3D_K1_NoteSwapWait(uint64_t ns); // Added: K1 timing (CPU time blocked in swap)
 void std3D_FreeResources();
 void std3D_InitializeViewport(rdRect *viewRect);
 int std3D_GetValidDimensions(int a1, int a2, int a3, int a4);

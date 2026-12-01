@@ -378,6 +378,17 @@ int Window_DefaultHandler(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, voi
 #ifdef SDL2_RENDER
 
 SDL_Window* displayWindow = NULL;
+
+// Added (K1 timing): swap the buffers and record how long the CPU was blocked
+// in the swap -- the time it spends waiting for the GPU / vsync.
+static void Window_K1_TimedSwap(void)
+{
+    std3D_K1_BeforeSwap();
+    uint64_t t0 = SDL_GetTicksNS();
+    SDL_GL_SwapWindow(displayWindow);
+    std3D_K1_NoteSwapWait(SDL_GetTicksNS() - t0);
+}
+
 SDL_Event event;
 SDL_GLContext glWindowContext;
 
@@ -1310,14 +1321,14 @@ void Window_SdlUpdate()
 #endif
             std3D_DrawMenu();
             std3D_EndScene();
-            SDL_GL_SwapWindow(displayWindow);
+            Window_K1_TimedSwap();
         }
         else {
 #ifdef QUAKE_CONSOLE
             jkQuakeConsole_Render();
 #endif
             std3D_DrawMenu();
-            SDL_GL_SwapWindow(displayWindow);
+            Window_K1_TimedSwap();
             //menu_framelimit_amt_ms = 64;
         }
 
@@ -1407,7 +1418,7 @@ void Window_SdlVblank()
 #ifdef ARCH_WASM
     if (!jkGuiBuildMulti_bRendering)
 #endif
-    SDL_GL_SwapWindow(displayWindow);
+    Window_K1_TimedSwap();
     //uint32_t after = stdPlatform_GetTimeMsec();
     //printf("%u %u\n", after-before, before-roundtrip);
 

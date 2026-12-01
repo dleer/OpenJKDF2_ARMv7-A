@@ -5,6 +5,7 @@ on:
     branches:
       - master
       - k1-render-build1
+      - k1-render-build2
     tags:
       - 'v*'        # pushing a tag like v1.0.0 publishes a GitHub Release
   pull_request:
@@ -21,8 +22,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # arm: the release build. thumb: Thumb-2 encoding, built for comparison only.
-        arm_mode: [arm, thumb]
+        # ARM encoding. (Thumb-2 measured identical on the K1; build it with
+        # OPENJKDF2_ARM_MODE=thumb if needed.)
+        arm_mode: [arm]
 
     steps:
       - uses: actions/checkout@v4

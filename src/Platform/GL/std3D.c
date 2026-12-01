@@ -99,6 +99,7 @@ typedef struct std3DFramebuffer
     int32_t w;
     int32_t h;
     int bColor10; // Added: tex0 is RGB10_A2 instead of RGBA8
+    int bGlow8;   // Added: tex1 (glow) is RGBA8 instead of RGBA16F (bloom off only)
 } std3DFramebuffer;
 
 GLint std3D_windowFbo = 0;
@@ -192,6 +193,7 @@ static k1_PFNGLINVALIDATEFRAMEBUFFER std3D_k1_glInvalidateFramebuffer = NULL;
 
 std3DSimpleTexStage std3D_combineStage;
 static int std3D_k1_bCombineReady = 0;
+static int std3D_K1_SkipGlow(void);
 static GLint std3D_k1_combineClearColorLoc = -1;
 
 static const char* std3D_K1_SeverityName(GLenum severity)
@@ -290,7 +292,7 @@ static void std3D_K1_InitGLInfo(void)
 }
 
 // ---- Per-pass GPU timing (EXT_disjoint_timer_query) -------------------------
-enum { K1_TQ_SCENE = 0, K1_TQ_POST, K1_TQ_COUNT };
+enum { K1_TQ_SCENE = 0, K1_TQ_POST, K1_TQ_UI, K1_TQ_COUNT };
 #define K1_TIMER_SLOTS 4 // frames in flight before a result is read back
 
 static GLuint std3D_k1_aQueries[K1_TIMER_SLOTS][K1_TQ_COUNT];
@@ -304,6 +306,13 @@ static uint64_t std3D_k1_lastFrameNs = 0;
 static uint64_t std3D_k1_periodStartNs = 0;
 static double std3D_k1_cpuMaxMs = 0.0;
 static int std3D_k1_periodFrames = 0;
+// CPU-side: time from scene start to composite (draw-call submission), and
+// time blocked in the buffer swap (waiting on GPU / vsync)
+static uint64_t std3D_k1_sceneCpuStartNs = 0;
+static uint64_t std3D_k1_sceneCpuSumNs = 0;
+static int std3D_k1_sceneCpuCount = 0;
+static uint64_t std3D_k1_swapWaitSumNs = 0;
+static int std3D_k1_swapCount = 0;
 
 static int std3D_K1_TimingWanted(void)
 {
@@ -326,6 +335,11 @@ static void std3D_K1_ResetTimingState(void)
     std3D_k1_periodStartNs = 0;
     std3D_k1_cpuMaxMs = 0.0;
     std3D_k1_periodFrames = 0;
+    std3D_k1_sceneCpuStartNs = 0;
+    std3D_k1_sceneCpuSumNs = 0;
+    std3D_k1_sceneCpuCount = 0;
+    std3D_k1_swapWaitSumNs = 0;
+    std3D_k1_swapCount = 0;
 }
 
 static void std3D_K1_EndQuery(void)
@@ -392,19 +406,29 @@ static void std3D_K1_EndFrameTiming(void)
     double periodMs = (double)(nowNs - std3D_k1_periodStartNs) / 1000000.0;
     if (periodMs >= 1000.0 && std3D_k1_periodFrames > 0) {
         double avgFrameMs = periodMs / (double)std3D_k1_periodFrames;
-        char tmp[128];
-        char gpuScene[16] = "n/a", gpuPost[16] = "n/a";
-        if (std3D_k1_aGpuCount[K1_TQ_SCENE]) snprintf(gpuScene, sizeof(gpuScene), "%.2f", std3D_k1_aGpuSumMs[K1_TQ_SCENE] / std3D_k1_aGpuCount[K1_TQ_SCENE]);
-        if (std3D_k1_aGpuCount[K1_TQ_POST]) snprintf(gpuPost, sizeof(gpuPost), "%.2f", std3D_k1_aGpuSumMs[K1_TQ_POST] / std3D_k1_aGpuCount[K1_TQ_POST]);
+        char tmp[200];
+        char gpuScene[16] = "n/a", gpuPost[16] = "n/a", gpuUi[16] = "n/a";
+        if (std3D_k1_aGpuCount[K1_TQ_SCENE]) snprintf(gpuScene, sizeof(gpuScene), "%.1f", std3D_k1_aGpuSumMs[K1_TQ_SCENE] / std3D_k1_aGpuCount[K1_TQ_SCENE]);
+        if (std3D_k1_aGpuCount[K1_TQ_POST]) snprintf(gpuPost, sizeof(gpuPost), "%.1f", std3D_k1_aGpuSumMs[K1_TQ_POST] / std3D_k1_aGpuCount[K1_TQ_POST]);
+        if (std3D_k1_aGpuCount[K1_TQ_UI]) snprintf(gpuUi, sizeof(gpuUi), "%.1f", std3D_k1_aGpuSumMs[K1_TQ_UI] / std3D_k1_aGpuCount[K1_TQ_UI]);
+        double cpuSceneMs = std3D_k1_sceneCpuCount ? (double)std3D_k1_sceneCpuSumNs / 1000000.0 / std3D_k1_sceneCpuCount : 0.0;
+        double swapWaitMs = std3D_k1_swapCount ? (double)std3D_k1_swapWaitSumNs / 1000000.0 / std3D_k1_swapCount : 0.0;
 #ifdef QOL_IMPROVEMENTS
-        const char* pathTag = jkPlayer_bSinglePassCombine ? "1pass" : "orig";
-        const char* fmtTag = (std3D_pFb && std3D_pFb->bColor10) ? "10bit" : "8bit";
-        const char* ditherTag = jkPlayer_bDither ? " dither" : "";
+        char tags[64];
+        snprintf(tags, sizeof(tags), "%s %s%s%s%s%s%s%s",
+                 jkPlayer_bSinglePassCombine ? "1pass" : "orig",
+                 (std3D_pFb && std3D_pFb->bColor10) ? "10bit" : "8bit",
+                 jkPlayer_bDither ? " dither" : "",
+                 (std3D_pFb && std3D_pFb->bGlow8) ? " glow8" : "",
+                 std3D_K1_SkipGlow() ? " noglow" : "",
+                 jkPlayer_enableBloom ? " bloom" : "",
+                 jkPlayer_enableSSAO ? " ssao" : "",
+                 jkPlayer_enableTextureFilter ? " filt" : "");
 #else
-        const char* pathTag = "orig"; const char* fmtTag = "8bit"; const char* ditherTag = "";
+        const char* tags = "";
 #endif
-        snprintf(tmp, sizeof(tmp), "GPU scene %s post %s ms | frame %.1f ms (max %.1f) %.0f fps | %s %s%s",
-                 gpuScene, gpuPost, avgFrameMs, std3D_k1_cpuMaxMs, 1000.0 / avgFrameMs, pathTag, fmtTag, ditherTag);
+        snprintf(tmp, sizeof(tmp), "GPU scene %s post %s ui %s | CPU scene %.1f swap-wait %.1f | frame %.1f (max %.1f) %.0f fps | %s",
+                 gpuScene, gpuPost, gpuUi, cpuSceneMs, swapWaitMs, avgFrameMs, std3D_k1_cpuMaxMs, 1000.0 / avgFrameMs, tags);
         stdPlatform_Printf("std3D: %s\n", tmp);
         jkDev_sub_41FC40(101, tmp);
 
@@ -413,7 +437,40 @@ static void std3D_K1_EndFrameTiming(void)
         std3D_k1_cpuMaxMs = 0.0;
         std3D_k1_periodFrames = 0;
         std3D_k1_periodStartNs = nowNs;
+        std3D_k1_sceneCpuSumNs = 0;
+        std3D_k1_sceneCpuCount = 0;
+        std3D_k1_swapWaitSumNs = 0;
+        std3D_k1_swapCount = 0;
     }
+
+    // Everything drawn after the composite (HUD, menus) until the swap
+    std3D_K1_BeginQuery(K1_TQ_UI);
+}
+
+void std3D_K1_BeforeSwap(void)
+{
+    std3D_K1_EndQuery();
+}
+
+void std3D_K1_NoteSwapWait(uint64_t ns)
+{
+    if (!std3D_K1_TimingWanted()) return;
+    std3D_k1_swapWaitSumNs += ns;
+    std3D_k1_swapCount++;
+}
+
+// Called when the scene's draw calls begin / when the composite begins
+static void std3D_K1_SceneCpuBegin(void)
+{
+    std3D_k1_sceneCpuStartNs = std3D_K1_TimingWanted() ? SDL_GetTicksNS() : 0;
+}
+
+static void std3D_K1_SceneCpuEnd(void)
+{
+    if (!std3D_k1_sceneCpuStartNs) return;
+    std3D_k1_sceneCpuSumNs += SDL_GetTicksNS() - std3D_k1_sceneCpuStartNs;
+    std3D_k1_sceneCpuCount++;
+    std3D_k1_sceneCpuStartNs = 0;
 }
 
 // Depth/stencil of the scene is never sampled; once composited, tell the
@@ -425,6 +482,26 @@ static void std3D_K1_DiscardSceneDepth(void)
     glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->fbo);
     std3D_k1_glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, attachments);
     glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->window.fbo);
+}
+
+// Glow buffer options only apply while bloom (the glow buffer's real user)
+// and SSAO are off.
+static int std3D_K1_WantGlow8(void)
+{
+#ifdef QOL_IMPROVEMENTS
+    return jkPlayer_bGlow8 && !jkPlayer_enableBloom;
+#else
+    return 0;
+#endif
+}
+
+static int std3D_K1_SkipGlow(void)
+{
+#ifdef QOL_IMPROVEMENTS
+    return jkPlayer_bSkipGlowDiag && !jkPlayer_enableBloom && !jkPlayer_enableSSAO;
+#else
+    return 0;
+#endif
 }
 
 static int std3D_K1_WantSceneColor10(void)
@@ -552,7 +629,8 @@ void std3D_deleteIntermediateFbo(std3DIntermediateFbo* pFbo)
 static void std3D_SetSceneDrawBuffers()
 {
     static const GLenum bufs[4] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3};
-    glDrawBuffers(jkPlayer_enableSSAO ? 4 : 2, bufs);
+    // Added: K1 "skip glow" diagnostic writes only scene color
+    glDrawBuffers(jkPlayer_enableSSAO ? 4 : (std3D_K1_SkipGlow() ? 1 : 2), bufs);
 }
 
 void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* pFb)
@@ -588,7 +666,13 @@ void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* 
     // Set up our emissive fb texture
     glGenTextures(1, &pFb->tex1);
     glBindTexture(GL_TEXTURE_2D, pFb->tex1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, NULL);
+    // Added: with bloom off the glow buffer is only clamped to 0..1 and composited,
+    // so 8 bits per channel (like the scene color) is enough; saves 4 bytes/pixel.
+    pFb->bGlow8 = std3D_K1_WantGlow8();
+    if (pFb->bGlow8)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    else
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -1156,7 +1240,8 @@ int std3D_StartScene()
     if (tex_w != std3D_pFb->w || tex_h != std3D_pFb->h 
         || (!(std3D_pFb->enable_extra & 1) && jkPlayer_enableBloom)
         || (!(std3D_pFb->enable_extra & 2) && jkPlayer_enableSSAO)
-        || std3D_pFb->bColor10 != std3D_K1_WantSceneColor10()) // Added: scene format option
+        || std3D_pFb->bColor10 != std3D_K1_WantSceneColor10() // Added: scene format option
+        || std3D_pFb->bGlow8 != std3D_K1_WantGlow8())         // Added: glow format option
     {
         std3D_deleteFramebuffer(std3D_pFb);
         std3D_generateFramebuffer(tex_w, tex_h, std3D_pFb);
@@ -1183,6 +1268,7 @@ int std3D_StartScene()
 
     // Added: GPU timing of the scene pass (ends when the composite starts)
     std3D_K1_BeginQuery(K1_TQ_SCENE);
+    std3D_K1_SceneCpuBegin();
 
     // Added: with a 10-bit scene buffer the alpha channel has only 2 bits, too
     // coarse for the composite's alpha factor; hold it at the cleared 1.0.
@@ -3170,6 +3256,7 @@ void std3D_DrawSceneFbo()
     if (std3D_k1_glColorMaski)
         std3D_k1_glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 
+    std3D_K1_SceneCpuEnd();
     std3D_K1_BeginQuery(K1_TQ_POST); // also ends the scene query
     std3D_DrawSceneFbo_Composite();
     std3D_K1_EndFrameTiming();
@@ -3249,7 +3336,7 @@ static void std3D_DrawSceneFbo_Composite()
 
         glDisable(GL_BLEND);
         std3D_DrawSimpleTex(&std3D_combineStage, &std3D_pFb->window, std3D_pFb->tex0, std3D_pFb->tex1, 0,
-                            jkPlayer_bDither ? 1.0 : 0.0, 0.0, jkPlayer_gamma, 0);
+                            jkPlayer_bDither ? 1.0 : 0.0, std3D_K1_SkipGlow() ? 1.0 : 0.0, jkPlayer_gamma, 0);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         std3D_K1_DiscardSceneDepth();
@@ -3276,7 +3363,7 @@ static void std3D_DrawSceneFbo_Composite()
     }
 
     glBlendFunc(GL_SRC_ALPHA, GL_SRC_ALPHA);
-    if (!draw_bloom)
+    if (!draw_bloom && !std3D_K1_SkipGlow()) // Added: K1 skip-glow diagnostic
         std3D_DrawSimpleTex(&std3D_texFboStage, &std3D_pFb->window, std3D_pFb->tex1, 0, 0, 1.0, 1.0, jkPlayer_gamma, 0);
 
     if (draw_bloom)

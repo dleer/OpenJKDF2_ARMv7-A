@@ -110,6 +110,8 @@ static jkGuiElement jkGuiDisplay_aElementsAdvanced[22] = {
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_SCENE_10BIT",        0, {20, 270, 300, 40},  1, 0, "GUIEXT_EN_SCENE_10BIT_HINT",       0, 0, 0, {0}, 0},
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_DITHER",             0, {20, 310, 300, 40},  1, 0, "GUIEXT_EN_DITHER_HINT",            0, 0, 0, {0}, 0},
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GPU_TIMINGS",        0, {20, 350, 300, 40},  1, 0, "GUIEXT_EN_GPU_TIMINGS_HINT",       0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GLOW8",              0, {330, 150, 300, 40}, 1, 0, "GUIEXT_EN_GLOW8_HINT",             0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_SKIP_GLOW",          0, {330, 190, 300, 40}, 1, 0, "GUIEXT_EN_SKIP_GLOW_HINT",         0, 0, 0, {0}, 0},
     
     { ELEMENT_END,         0,            0, NULL,                   0, {0},                 0, 0, NULL,                        0, 0, 0, {0}, 0},
 };
@@ -180,6 +182,8 @@ int jkGuiDisplay_ShowAdvanced()
     jkGuiDisplay_aElementsAdvanced[12].selectedTextEntry = jkPlayer_bSceneColor10;
     jkGuiDisplay_aElementsAdvanced[13].selectedTextEntry = jkPlayer_bDither;
     jkGuiDisplay_aElementsAdvanced[14].selectedTextEntry = jkPlayer_bShowGpuTimings;
+    jkGuiDisplay_aElementsAdvanced[15].selectedTextEntry = jkPlayer_bGlow8;
+    jkGuiDisplay_aElementsAdvanced[16].selectedTextEntry = jkPlayer_bSkipGlowDiag;
     
     jkGuiRend_MenuSetReturnKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[7]);
     jkGuiRend_MenuSetEscapeKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[8]);
@@ -197,6 +201,8 @@ int jkGuiDisplay_ShowAdvanced()
             jkPlayer_bSceneColor10 = jkGuiDisplay_aElementsAdvanced[12].selectedTextEntry;
             jkPlayer_bDither = jkGuiDisplay_aElementsAdvanced[13].selectedTextEntry;
             jkPlayer_bShowGpuTimings = jkGuiDisplay_aElementsAdvanced[14].selectedTextEntry;
+            jkPlayer_bGlow8 = jkGuiDisplay_aElementsAdvanced[15].selectedTextEntry;
+            jkPlayer_bSkipGlowDiag = jkGuiDisplay_aElementsAdvanced[16].selectedTextEntry;
 
             std3D_PurgeEntireTextureCache();
 

@@ -83,6 +83,8 @@ int jkPlayer_bSinglePassCombine = 0;
 int jkPlayer_bSceneColor10 = 0;
 int jkPlayer_bDither = 0;
 int jkPlayer_bShowGpuTimings = 0;
+int jkPlayer_bGlow8 = 0;
+int jkPlayer_bSkipGlowDiag = 0;
 int jkPlayer_bHasLoadedSettingsOnce = 0;
 int jkPlayer_bEnableEmissiveTextures = 1;
 int jkPlayer_bEnableClassicLighting = 0;
@@ -193,6 +195,8 @@ void jkPlayer_StartupVars()
     sithCvar_RegisterBool("r_sceneColor10bit",          0,                          &jkPlayer_bSceneColor10,            CVARFLAG_LOCAL);
     sithCvar_RegisterBool("r_dither",                   0,                          &jkPlayer_bDither,                  CVARFLAG_LOCAL);
     sithCvar_RegisterBool("r_showGpuTimings",           0,                          &jkPlayer_bShowGpuTimings,          CVARFLAG_LOCAL);
+    sithCvar_RegisterBool("r_glow8bit",                 0,                          &jkPlayer_bGlow8,                   CVARFLAG_LOCAL);
+    sithCvar_RegisterBool("r_skipGlowDiagnostic",       0,                          &jkPlayer_bSkipGlowDiag,            CVARFLAG_LOCAL);
     sithCvar_RegisterInt("r_fpslimit",                  0,                          &jkPlayer_fpslimit,                 CVARFLAG_LOCAL);
     sithCvar_RegisterBool("r_enableVsync",              1,                          &jkPlayer_enableVsync,              CVARFLAG_LOCAL);
     sithCvar_RegisterFlex("r_ssaaMultiple",             1.0,                        &jkPlayer_ssaaMultiple,             CVARFLAG_LOCAL);
@@ -246,6 +250,8 @@ void jkPlayer_ResetVars()
     jkPlayer_bSceneColor10 = 0;
     jkPlayer_bDither = 0;
     jkPlayer_bShowGpuTimings = 0;
+    jkPlayer_bGlow8 = 0;
+    jkPlayer_bSkipGlowDiag = 0;
     jkPlayer_fpslimit = 0;
     jkPlayer_enableVsync = 1;
     jkPlayer_ssaaMultiple = 1.0;
@@ -601,6 +607,7 @@ void jkPlayer_WriteConf(char16_t *name)
         stdJSON_SaveBool(ext_fpath, "bSceneColor10", jkPlayer_bSceneColor10);
         stdJSON_SaveBool(ext_fpath, "bDither", jkPlayer_bDither);
         stdJSON_SaveBool(ext_fpath, "bShowGpuTimings", jkPlayer_bShowGpuTimings);
+        stdJSON_SaveBool(ext_fpath, "bGlow8", jkPlayer_bGlow8);
         stdJSON_SaveFloat(ext_fpath, "gamma", jkPlayer_gamma);
         stdJSON_SaveBool(ext_fpath, "bEnableJkgm", jkPlayer_bEnableJkgm);
         stdJSON_SaveBool(ext_fpath, "bEnableTexturePrecache", jkPlayer_bEnableTexturePrecache);
@@ -811,6 +818,7 @@ int jkPlayer_ReadConf(char16_t *name)
         jkPlayer_bSceneColor10 = stdJSON_GetBool(ext_fpath, "bSceneColor10", jkPlayer_bSceneColor10);
         jkPlayer_bDither = stdJSON_GetBool(ext_fpath, "bDither", jkPlayer_bDither);
         jkPlayer_bShowGpuTimings = stdJSON_GetBool(ext_fpath, "bShowGpuTimings", jkPlayer_bShowGpuTimings);
+        jkPlayer_bGlow8 = stdJSON_GetBool(ext_fpath, "bGlow8", jkPlayer_bGlow8);
         jkPlayer_gamma = stdJSON_GetFloat(ext_fpath, "gamma", jkPlayer_gamma);
 
         jkPlayer_bEnableJkgm = stdJSON_GetBool(ext_fpath, "bEnableJkgm", jkPlayer_bEnableJkgm);
