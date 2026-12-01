@@ -59,7 +59,9 @@ extern "C" {
 #elif defined(TARGET_ANDROID)
 #include <SDL.h>
 #include <SDL_opengles2.h>
-#include <GLES3/gl3.h>
+// Added: ES 3.2 header (superset of gl3.h; libGLESv3 exports 3.2 from API 24)
+// for compute, glColorMaski, debug output etc. on ES 3.2 drivers (Tegra K1).
+#include <GLES3/gl32.h>
 #include <GLES3/gl3ext.h>
 #define GL_UNSIGNED_SHORT_5_6_5_REV       0x8364
 #define GL_UNSIGNED_SHORT_1_5_5_5_REV     0x8366

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - k1-render-build1
     tags:
       - 'v*'        # pushing a tag like v1.0.0 publishes a GitHub Release
   pull_request:
@@ -17,6 +18,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # arm: the release build. thumb: Thumb-2 encoding, built for comparison only.
+        arm_mode: [arm, thumb]
 
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +66,7 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
           OPENJKDF2_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           OPENJKDF2_KEY_ALIAS: openjkdf2
+          OPENJKDF2_ARM_MODE: ${{ matrix.arm_mode }}
         run: ./build_android_armv7.sh
 
       - name: Verify APK (ABI, min SDK, native deps)
@@ -75,6 +82,13 @@ jobs:
             echo "== $so"; file "$so"
             "$READELF" -d "$so" | grep NEEDED
           done
+          # CPU attributes: expect VFPv4 + NEON with FMA + hardware divide (Cortex-A15 generation)
+          for so in apk_check/lib/armeabi-v7a/*.so; do
+            echo "== attributes $so"
+            "$READELF" -A "$so" | grep -E "Tag_CPU_arch|Tag_FP_arch|Tag_Advanced_SIMD_arch|Tag_DIV_use|Tag_THUMB_ISA_use|Tag_ARM_ISA_use" || true
+          done
+          "$READELF" -A apk_check/lib/armeabi-v7a/libmain.so | grep -q "Tag_FP_arch: VFPv4"
+          "$READELF" -A apk_check/lib/armeabi-v7a/libmain.so | grep -q "Tag_DIV_use: Allowed in v7-A with integer division extension"
           # Fail if any 64-bit-only or API>=26-only library slipped in
           ! unzip -l "$APK" | grep -q "lib/arm64-v8a/"
           ! "$READELF" -d apk_check/lib/armeabi-v7a/*.so | grep -q "libnativewindow.so"
@@ -82,11 +96,11 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: OpenJKDF2-armeabi-v7a-apk
+          name: OpenJKDF2-armeabi-v7a-${{ matrix.arm_mode }}-apk
           path: android-OpenJKDF2-armeabi-v7a.apk
 
       - name: Publish GitHub Release (tag pushes only)
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.arm_mode == 'arm'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}

@@ -1,4 +1,4 @@
-MSGS 117          # <--- DON'T FORGET TO UPDATE THIS COUNT
+MSGS 126          # <--- DON'T FORGET TO UPDATE THIS COUNT
 
 #  "<key>"     <unused number>   "<string>"
 
@@ -49,6 +49,14 @@ MSGS 117          # <--- DON'T FORGET TO UPDATE THIS COUNT
    "GUIEXT_EN_JKGFXMOD_HINT"              0 "Override in-game textures with textures from jkgm folder?"
    "GUIEXT_EN_TEXTURE_PRECACHE"           0 "Enable texture precaching"
    "GUIEXT_EN_TEXTURE_PRECACHE_HINT"      0 "Load all material textures ahead-of-time instead of just-in-time?"
+   "GUIEXT_EN_1PASS_COMBINE"              0 "Single-pass combine"
+   "GUIEXT_EN_1PASS_COMBINE_HINT"         0 "Combine the scene in one pass instead of several (same image, less memory traffic)."
+   "GUIEXT_EN_SCENE_10BIT"                0 "10-bit scene color"
+   "GUIEXT_EN_SCENE_10BIT_HINT"           0 "Store the scene with 10 bits per channel (RGB10_A2) to reduce banding when gamma is raised."
+   "GUIEXT_EN_DITHER"                     0 "Dither final image"
+   "GUIEXT_EN_DITHER_HINT"                0 "Add an ordered dither after gamma to hide banding (needs single-pass combine)."
+   "GUIEXT_EN_GPU_TIMINGS"                0 "Show GPU timings"
+   "GUIEXT_EN_GPU_TIMINGS_HINT"           0 "Show per-pass GPU time and frame time on screen and in the log."
 
 # TWL-only for now
    "GUIEXT_EN_EMISSIVE_TEXTURES"          0 "Enable emissive textures"

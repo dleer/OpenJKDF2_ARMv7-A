@@ -1538,6 +1538,18 @@ void Window_RecreateSDL2Window()
     }
 #else
     glWindowContext = SDL_GL_CreateContext(displayWindow);
+
+#ifdef TARGET_ANDROID
+    // Added: ES fallbacks (3.2 -> 3.1 -> 3.0) before the desktop-profile retries below
+    for (int esMinor = 1; esMinor >= 0 && glWindowContext == NULL; esMinor--)
+    {
+        stdPlatform_Printf("Window: GLES context failed (%s), retrying with ES 3.%d\n", SDL_GetError(), esMinor);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, esMinor);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+        glWindowContext = SDL_GL_CreateContext(displayWindow);
+    }
+#endif
     
     // Retry with 3.30 instead
     if (glWindowContext == NULL)
@@ -1685,8 +1697,10 @@ int Window_Main_Linux(int argc, char** argv)
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
 #endif
 #elif defined(TARGET_ANDROID)
+    // Added: ask for ES 3.2 (Tegra K1's driver provides it); Window_RecreateSDL2Window
+    // falls back to 3.1 and then 3.0 if the driver refuses.
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
 #elif defined(ARCH_WASM)

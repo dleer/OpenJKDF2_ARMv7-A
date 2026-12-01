@@ -23,6 +23,7 @@
 
 #include "SDL2_helper.h"
 #include "General/stdString.h"
+#include "Main/jkDev.h"
 
 #ifdef WIN32
 // Force Optimus/AMD to use non-integrated GPUs by default.
@@ -97,6 +98,7 @@ typedef struct std3DFramebuffer
     GLuint rbo;
     int32_t w;
     int32_t h;
+    int bColor10; // Added: tex0 is RGB10_A2 instead of RGBA8
 } std3DFramebuffer;
 
 GLint std3D_windowFbo = 0;
@@ -142,6 +144,299 @@ std3DSimpleTexStage std3D_texFboStage;
 std3DSimpleTexStage std3D_blurStage;
 std3DSimpleTexStage std3D_ssaoStage;
 std3DSimpleTexStage std3D_ssaoMixStage;
+
+// ============================================================================
+// Added (Tegra K1 render work, build 1): GL capability logging, driver debug
+// output, per-pass GPU timing, single-pass scene combine with optional
+// ordered dither, and an optional RGB10_A2 scene color buffer.
+// Everything here is opt-in from Setup > Display > Advanced, except logging.
+// ============================================================================
+#ifndef GL_TIME_ELAPSED_EXT
+#define GL_TIME_ELAPSED_EXT 0x88BF
+#endif
+#ifndef GL_GPU_DISJOINT_EXT
+#define GL_GPU_DISJOINT_EXT 0x8FBB
+#endif
+#ifndef GL_RGB10_A2
+#define GL_RGB10_A2 0x8059
+#endif
+#ifndef GL_UNSIGNED_INT_2_10_10_10_REV
+#define GL_UNSIGNED_INT_2_10_10_10_REV 0x8368
+#endif
+#define K1_GL_DEBUG_OUTPUT               0x92E0
+#define K1_GL_DEBUG_TYPE_ERROR           0x824C
+#define K1_GL_DEBUG_TYPE_PERFORMANCE     0x8250
+#define K1_GL_DEBUG_SEVERITY_HIGH        0x9146
+#define K1_GL_DEBUG_SEVERITY_MEDIUM      0x9147
+#define K1_GL_DEBUG_SEVERITY_LOW         0x9148
+#define K1_GL_DEBUG_SEVERITY_NOTIFICATION 0x826B
+
+#if defined(GL_APIENTRY)
+#define K1_GLAPIENTRY GL_APIENTRY
+#elif defined(APIENTRY)
+#define K1_GLAPIENTRY APIENTRY
+#else
+#define K1_GLAPIENTRY
+#endif
+
+typedef void (K1_GLAPIENTRY *k1_PFNGLDEBUGPROC)(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam);
+typedef void (K1_GLAPIENTRY *k1_PFNGLDEBUGMESSAGECALLBACK)(k1_PFNGLDEBUGPROC callback, const void* userParam);
+typedef void (K1_GLAPIENTRY *k1_PFNGLCOLORMASKI)(GLuint buf, GLboolean r, GLboolean g, GLboolean b, GLboolean a);
+typedef void (K1_GLAPIENTRY *k1_PFNGLINVALIDATEFRAMEBUFFER)(GLenum target, GLsizei numAttachments, const GLenum* attachments);
+
+static int std3D_k1_bHasTimerQuery = 0;
+static int std3D_k1_glesMinor = 0;          // 2 for an ES 3.2 context
+static int std3D_k1_debugMsgCount = 0;
+static k1_PFNGLCOLORMASKI std3D_k1_glColorMaski = NULL;
+static k1_PFNGLINVALIDATEFRAMEBUFFER std3D_k1_glInvalidateFramebuffer = NULL;
+
+std3DSimpleTexStage std3D_combineStage;
+static int std3D_k1_bCombineReady = 0;
+static GLint std3D_k1_combineClearColorLoc = -1;
+
+static const char* std3D_K1_SeverityName(GLenum severity)
+{
+    switch (severity)
+    {
+        case K1_GL_DEBUG_SEVERITY_HIGH:   return "high";
+        case K1_GL_DEBUG_SEVERITY_MEDIUM: return "medium";
+        case K1_GL_DEBUG_SEVERITY_LOW:    return "low";
+        default:                          return "info";
+    }
+}
+
+static void K1_GLAPIENTRY std3D_K1_DebugCallback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam)
+{
+    (void)source; (void)length; (void)userParam;
+    if (severity == K1_GL_DEBUG_SEVERITY_NOTIFICATION) return;
+    if (std3D_k1_debugMsgCount > 64) return;
+    if (std3D_k1_debugMsgCount++ == 64) {
+        stdPlatform_Printf("std3D: GL debug: further messages suppressed\n");
+        return;
+    }
+    stdPlatform_Printf("std3D: GL debug [%s%s] id=%u: %s\n",
+                       std3D_K1_SeverityName(severity),
+                       type == K1_GL_DEBUG_TYPE_PERFORMANCE ? ", performance" : (type == K1_GL_DEBUG_TYPE_ERROR ? ", error" : ""),
+                       (unsigned)id, message ? message : "");
+}
+
+// Log what the driver offers and pick up optional entry points. Runs once per
+// GL context (contexts are recreated with the window).
+static void std3D_K1_InitGLInfo(void)
+{
+    const char* pVersion = (const char*)glGetString(GL_VERSION);
+    const char* pRenderer = (const char*)glGetString(GL_RENDERER);
+    const char* pVendor = (const char*)glGetString(GL_VENDOR);
+    const char* pGlsl = (const char*)glGetString(GL_SHADING_LANGUAGE_VERSION);
+    stdPlatform_Printf("std3D: GL_VERSION: %s\n", pVersion ? pVersion : "?");
+    stdPlatform_Printf("std3D: GL_RENDERER: %s | GL_VENDOR: %s | GLSL: %s\n",
+                       pRenderer ? pRenderer : "?", pVendor ? pVendor : "?", pGlsl ? pGlsl : "?");
+
+    std3D_k1_glesMinor = 0;
+    if (pVersion) {
+        int maj = 0, min = 0;
+        if (sscanf(pVersion, "OpenGL ES %d.%d", &maj, &min) == 2 && maj == 3)
+            std3D_k1_glesMinor = min;
+    }
+
+    std3D_k1_bHasTimerQuery = 0;
+    int bHasKhrDebug = 0;
+    GLint numExt = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &numExt);
+    char line[720];
+    size_t len = 0;
+    int part = 1;
+    line[0] = 0;
+    for (GLint i = 0; i < numExt; i++)
+    {
+        const char* pExt = (const char*)glGetStringi(GL_EXTENSIONS, (GLuint)i);
+        if (!pExt) continue;
+        if (!strcmp(pExt, "GL_EXT_disjoint_timer_query")) std3D_k1_bHasTimerQuery = 1;
+        if (!strcmp(pExt, "GL_KHR_debug")) bHasKhrDebug = 1;
+        size_t extLen = strlen(pExt);
+        if (len && len + extLen + 2 >= sizeof(line)) {
+            stdPlatform_Printf("std3D: GL extensions (%d): %s\n", part++, line);
+            len = 0;
+            line[0] = 0;
+        }
+        if (extLen + 2 >= sizeof(line)) continue;
+        memcpy(line + len, pExt, extLen);
+        len += extLen;
+        line[len++] = ' ';
+        line[len] = 0;
+    }
+    if (len) stdPlatform_Printf("std3D: GL extensions (%d): %s\n", part, line);
+    stdPlatform_Printf("std3D: %d extensions; ES 3.%d; timer queries: %s\n",
+                       (int)numExt, std3D_k1_glesMinor, std3D_k1_bHasTimerQuery ? "yes" : "no");
+
+    // Optional entry points, looked up at runtime so older contexts degrade cleanly
+    std3D_k1_glColorMaski = (k1_PFNGLCOLORMASKI)SDL_GL_GetProcAddress("glColorMaski");
+    if (!std3D_k1_glColorMaski) std3D_k1_glColorMaski = (k1_PFNGLCOLORMASKI)SDL_GL_GetProcAddress("glColorMaskiEXT");
+    std3D_k1_glInvalidateFramebuffer = (k1_PFNGLINVALIDATEFRAMEBUFFER)SDL_GL_GetProcAddress("glInvalidateFramebuffer");
+
+    // Driver debug output (no debug context, so no extra driver overhead requested)
+    if (std3D_k1_glesMinor >= 2 || bHasKhrDebug)
+    {
+        k1_PFNGLDEBUGMESSAGECALLBACK pfnCallback = (k1_PFNGLDEBUGMESSAGECALLBACK)SDL_GL_GetProcAddress("glDebugMessageCallback");
+        if (!pfnCallback) pfnCallback = (k1_PFNGLDEBUGMESSAGECALLBACK)SDL_GL_GetProcAddress("glDebugMessageCallbackKHR");
+        if (pfnCallback) {
+            std3D_k1_debugMsgCount = 0;
+            pfnCallback(std3D_K1_DebugCallback, NULL);
+            glEnable(K1_GL_DEBUG_OUTPUT);
+            stdPlatform_Printf("std3D: GL debug output enabled\n");
+        }
+    }
+    while (glGetError() != GL_NO_ERROR) {} // don't leak lookup/enable errors into the engine
+}
+
+// ---- Per-pass GPU timing (EXT_disjoint_timer_query) -------------------------
+enum { K1_TQ_SCENE = 0, K1_TQ_POST, K1_TQ_COUNT };
+#define K1_TIMER_SLOTS 4 // frames in flight before a result is read back
+
+static GLuint std3D_k1_aQueries[K1_TIMER_SLOTS][K1_TQ_COUNT];
+static uint8_t std3D_k1_aQueryIssued[K1_TIMER_SLOTS][K1_TQ_COUNT];
+static int std3D_k1_bQueriesCreated = 0;
+static int std3D_k1_timerSlot = 0;
+static int std3D_k1_activeQuery = -1;
+static double std3D_k1_aGpuSumMs[K1_TQ_COUNT];
+static int std3D_k1_aGpuCount[K1_TQ_COUNT];
+static uint64_t std3D_k1_lastFrameNs = 0;
+static uint64_t std3D_k1_periodStartNs = 0;
+static double std3D_k1_cpuMaxMs = 0.0;
+static int std3D_k1_periodFrames = 0;
+
+static int std3D_K1_TimingWanted(void)
+{
+#ifdef QOL_IMPROVEMENTS
+    return jkPlayer_bShowGpuTimings;
+#else
+    return 0;
+#endif
+}
+
+static void std3D_K1_ResetTimingState(void)
+{
+    // GL objects die with their context; just forget them.
+    std3D_k1_bQueriesCreated = 0;
+    std3D_k1_activeQuery = -1;
+    memset(std3D_k1_aQueryIssued, 0, sizeof(std3D_k1_aQueryIssued));
+    memset(std3D_k1_aGpuSumMs, 0, sizeof(std3D_k1_aGpuSumMs));
+    memset(std3D_k1_aGpuCount, 0, sizeof(std3D_k1_aGpuCount));
+    std3D_k1_lastFrameNs = 0;
+    std3D_k1_periodStartNs = 0;
+    std3D_k1_cpuMaxMs = 0.0;
+    std3D_k1_periodFrames = 0;
+}
+
+static void std3D_K1_EndQuery(void)
+{
+    if (std3D_k1_activeQuery < 0) return;
+    glEndQuery(GL_TIME_ELAPSED_EXT);
+    std3D_k1_aQueryIssued[std3D_k1_timerSlot][std3D_k1_activeQuery] = 1;
+    std3D_k1_activeQuery = -1;
+}
+
+static void std3D_K1_BeginQuery(int which)
+{
+    std3D_K1_EndQuery(); // TIME_ELAPSED queries may not nest
+    if (!std3D_k1_bHasTimerQuery || !std3D_K1_TimingWanted()) return;
+    if (!std3D_k1_bQueriesCreated) {
+        glGenQueries(K1_TIMER_SLOTS * K1_TQ_COUNT, &std3D_k1_aQueries[0][0]);
+        memset(std3D_k1_aQueryIssued, 0, sizeof(std3D_k1_aQueryIssued));
+        std3D_k1_bQueriesCreated = 1;
+    }
+    glBeginQuery(GL_TIME_ELAPSED_EXT, std3D_k1_aQueries[std3D_k1_timerSlot][which]);
+    std3D_k1_activeQuery = which;
+}
+
+// Frame boundary: called once per composited frame.
+static void std3D_K1_EndFrameTiming(void)
+{
+    std3D_K1_EndQuery();
+    if (!std3D_K1_TimingWanted()) {
+        if (std3D_k1_periodStartNs) std3D_K1_ResetTimingState();
+        return;
+    }
+
+    uint64_t nowNs = SDL_GetTicksNS();
+    if (std3D_k1_lastFrameNs) {
+        double frameMs = (double)(nowNs - std3D_k1_lastFrameNs) / 1000000.0;
+        if (frameMs > std3D_k1_cpuMaxMs) std3D_k1_cpuMaxMs = frameMs;
+        std3D_k1_periodFrames++;
+    }
+    else {
+        std3D_k1_periodStartNs = nowNs;
+    }
+    std3D_k1_lastFrameNs = nowNs;
+
+    // Collect the oldest slot (issued K1_TIMER_SLOTS-1 frames ago) without stalling
+    int readSlot = (std3D_k1_timerSlot + 1) % K1_TIMER_SLOTS;
+    if (std3D_k1_bQueriesCreated) {
+        GLint disjoint = 0;
+        glGetIntegerv(GL_GPU_DISJOINT_EXT, &disjoint);
+        for (int i = 0; i < K1_TQ_COUNT; i++) {
+            if (!std3D_k1_aQueryIssued[readSlot][i]) continue;
+            GLuint available = 0;
+            glGetQueryObjectuiv(std3D_k1_aQueries[readSlot][i], GL_QUERY_RESULT_AVAILABLE, &available);
+            if (available && !disjoint) {
+                GLuint ns = 0;
+                glGetQueryObjectuiv(std3D_k1_aQueries[readSlot][i], GL_QUERY_RESULT, &ns);
+                std3D_k1_aGpuSumMs[i] += (double)ns / 1000000.0;
+                std3D_k1_aGpuCount[i]++;
+            }
+            std3D_k1_aQueryIssued[readSlot][i] = 0;
+        }
+    }
+    std3D_k1_timerSlot = readSlot;
+
+    double periodMs = (double)(nowNs - std3D_k1_periodStartNs) / 1000000.0;
+    if (periodMs >= 1000.0 && std3D_k1_periodFrames > 0) {
+        double avgFrameMs = periodMs / (double)std3D_k1_periodFrames;
+        char tmp[128];
+        char gpuScene[16] = "n/a", gpuPost[16] = "n/a";
+        if (std3D_k1_aGpuCount[K1_TQ_SCENE]) snprintf(gpuScene, sizeof(gpuScene), "%.2f", std3D_k1_aGpuSumMs[K1_TQ_SCENE] / std3D_k1_aGpuCount[K1_TQ_SCENE]);
+        if (std3D_k1_aGpuCount[K1_TQ_POST]) snprintf(gpuPost, sizeof(gpuPost), "%.2f", std3D_k1_aGpuSumMs[K1_TQ_POST] / std3D_k1_aGpuCount[K1_TQ_POST]);
+#ifdef QOL_IMPROVEMENTS
+        const char* pathTag = jkPlayer_bSinglePassCombine ? "1pass" : "orig";
+        const char* fmtTag = (std3D_pFb && std3D_pFb->bColor10) ? "10bit" : "8bit";
+        const char* ditherTag = jkPlayer_bDither ? " dither" : "";
+#else
+        const char* pathTag = "orig"; const char* fmtTag = "8bit"; const char* ditherTag = "";
+#endif
+        snprintf(tmp, sizeof(tmp), "GPU scene %s post %s ms | frame %.1f ms (max %.1f) %.0f fps | %s %s%s",
+                 gpuScene, gpuPost, avgFrameMs, std3D_k1_cpuMaxMs, 1000.0 / avgFrameMs, pathTag, fmtTag, ditherTag);
+        stdPlatform_Printf("std3D: %s\n", tmp);
+        jkDev_sub_41FC40(101, tmp);
+
+        memset(std3D_k1_aGpuSumMs, 0, sizeof(std3D_k1_aGpuSumMs));
+        memset(std3D_k1_aGpuCount, 0, sizeof(std3D_k1_aGpuCount));
+        std3D_k1_cpuMaxMs = 0.0;
+        std3D_k1_periodFrames = 0;
+        std3D_k1_periodStartNs = nowNs;
+    }
+}
+
+// Depth/stencil of the scene is never sampled; once composited, tell the
+// driver it needn't keep it (helps compression / avoids write-backs).
+static void std3D_K1_DiscardSceneDepth(void)
+{
+    if (!std3D_k1_glInvalidateFramebuffer || !std3D_pFb) return;
+    static const GLenum attachments[1] = { GL_DEPTH_STENCIL_ATTACHMENT };
+    glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->fbo);
+    std3D_k1_glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, attachments);
+    glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->window.fbo);
+}
+
+static int std3D_K1_WantSceneColor10(void)
+{
+#ifdef QOL_IMPROVEMENTS
+    // Needs glColorMaski (ES 3.2) to hold the 2-bit alpha at 1.0 during the scene.
+    return jkPlayer_bSceneColor10 && std3D_k1_glColorMaski != NULL;
+#else
+    return 0;
+#endif
+}
+// ============================================================================
 
 GLuint blank_tex, blank_tex_white;
 
@@ -276,7 +571,12 @@ void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* 
     // Set up our framebuffer texture
     glGenTextures(1, &pFb->tex0);
     glBindTexture(GL_TEXTURE_2D, pFb->tex0);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    // Added: optional 10-bit scene color (same 32 bits/pixel, 4x finer steps)
+    pFb->bColor10 = std3D_K1_WantSceneColor10();
+    if (pFb->bColor10)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB10_A2, width, height, 0, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, NULL);
+    else
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -495,6 +795,10 @@ int init_resources()
 {
     stdPlatform_Printf("std3D: OpenGL init...\n");
 
+    // Added: log driver capabilities, hook debug output, forget old timer queries
+    std3D_K1_InitGLInfo();
+    std3D_K1_ResetTimingState();
+
     std3D_bReinitHudElements = 1;
 
     memset(std3D_aUITextures, 0, sizeof(std3D_aUITextures));
@@ -517,6 +821,13 @@ int init_resources()
     if (!std3D_loadSimpleTexProgram("shaders/blur", &std3D_blurStage)) return false;
     if (!std3D_loadSimpleTexProgram("shaders/ssao", &std3D_ssaoStage)) return false;
     if (!std3D_loadSimpleTexProgram("shaders/ssao_mix", &std3D_ssaoMixStage)) return false;
+
+    // Added: single-pass combine. Optional: if it fails to build, the original
+    // multi-pass composite is used and the game still starts.
+    std3D_k1_bCombineReady = std3D_loadSimpleTexProgram("shaders/combine", &std3D_combineStage);
+    std3D_k1_combineClearColorLoc = std3D_k1_bCombineReady ? glGetUniformLocation(std3D_combineStage.program, "clearColor") : -1;
+    if (!std3D_k1_bCombineReady)
+        stdPlatform_Printf("std3D: combine shader unavailable, single-pass combine disabled\n");
 
     // Attributes/uniforms
     attribute_coord3d = std3D_tryFindAttribute(programDefault, "coord3d");
@@ -844,7 +1155,8 @@ int std3D_StartScene()
 
     if (tex_w != std3D_pFb->w || tex_h != std3D_pFb->h 
         || (!(std3D_pFb->enable_extra & 1) && jkPlayer_enableBloom)
-        || (!(std3D_pFb->enable_extra & 2) && jkPlayer_enableSSAO))
+        || (!(std3D_pFb->enable_extra & 2) && jkPlayer_enableSSAO)
+        || std3D_pFb->bColor10 != std3D_K1_WantSceneColor10()) // Added: scene format option
     {
         std3D_deleteFramebuffer(std3D_pFb);
         std3D_generateFramebuffer(tex_w, tex_h, std3D_pFb);
@@ -864,7 +1176,18 @@ int std3D_StartScene()
     // Technically this should be from Clear2
     // Preserve transparency around the multiplayer character preview.
     glClearColor(0.0, 0.0, 0.0, jkGuiBuildMulti_bRendering ? 0.0 : 1.0);
-    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    // Added: clear stencil too -- the depth/stencil buffer is one surface, and a
+    // full clear lets the GPU fast-clear it and keep it compressed.
+    glClearStencil(0);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
+
+    // Added: GPU timing of the scene pass (ends when the composite starts)
+    std3D_K1_BeginQuery(K1_TQ_SCENE);
+
+    // Added: with a 10-bit scene buffer the alpha channel has only 2 bits, too
+    // coarse for the composite's alpha factor; hold it at the cleared 1.0.
+    if (std3D_pFb->bColor10 && !jkGuiBuildMulti_bRendering && std3D_k1_glColorMaski)
+        std3D_k1_glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
     
     if (jkGuiBuildMulti_bRendering && rdColormap_pCurMap && loaded_colormap != rdColormap_pCurMap)
     {
@@ -2839,7 +3162,20 @@ void std3D_DrawSimpleTex(std3DSimpleTexStage* pStage, std3DIntermediateFbo* pFbo
     //glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+static void std3D_DrawSceneFbo_Composite();
+
 void std3D_DrawSceneFbo()
+{
+    // Added: undo the 10-bit alpha hold before anything else is drawn
+    if (std3D_k1_glColorMaski)
+        std3D_k1_glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+    std3D_K1_BeginQuery(K1_TQ_POST); // also ends the scene query
+    std3D_DrawSceneFbo_Composite();
+    std3D_K1_EndFrameTiming();
+}
+
+static void std3D_DrawSceneFbo_Composite()
 {
     //printf("Draw scene FBO\n");
     glEnable(GL_BLEND);
@@ -2898,6 +3234,28 @@ void std3D_DrawSceneFbo()
     }
 
     float rad_scale = (float)std3D_pFb->w / 640.0;
+
+#ifdef QOL_IMPROVEMENTS
+    // Added: single-pass combine. Reproduces the two blended texfbo passes below
+    // (scene color, then emissive) in one shader at full precision, with an
+    // optional ordered dither after gamma. Effects still use the original path.
+    if (jkPlayer_bSinglePassCombine && std3D_k1_bCombineReady && !draw_ssao && !draw_bloom)
+    {
+        GLfloat clearColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor); // what the window was just cleared to
+        glUseProgram(std3D_combineStage.program);
+        if (std3D_k1_combineClearColorLoc >= 0)
+            glUniform4f(std3D_k1_combineClearColorLoc, clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+
+        glDisable(GL_BLEND);
+        std3D_DrawSimpleTex(&std3D_combineStage, &std3D_pFb->window, std3D_pFb->tex0, std3D_pFb->tex1, 0,
+                            jkPlayer_bDither ? 1.0 : 0.0, 0.0, jkPlayer_gamma, 0);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        std3D_K1_DiscardSceneDepth();
+        return;
+    }
+#endif
 
     if (!draw_ssao)
     {
