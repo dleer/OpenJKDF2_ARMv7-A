@@ -197,6 +197,49 @@ The default deployment target is **iOS 18.0**, and Signing is ad-hoc by default.
 
 </details>
 
+<a id="android-armv7"></a>
+<details>
+  <summary>32-bit ARMv7 Android 7.0+ (armeabi-v7a) — this fork</summary>
+
+Targets 32-bit ARM (`armeabi-v7a`, NEON) at Android 7.0 / API 24, e.g. the NVIDIA Shield Tablet K1.
+
+**Easiest: let GitHub build it.** Every push to `master` and every pull request runs the *Android ARMv7 (Shield Tablet K1)* workflow (`.github/workflows/android-armv7.yml`). It builds the APK, checks that it only contains `armeabi-v7a` code and only links libraries that exist on Android 7, and attaches the APK to the run as the `OpenJKDF2-armeabi-v7a-apk` artifact (download it from the run's *Summary* page).
+
+**Building locally** needs the Android NDK (r27 tested), the Android SDK, JDK 17, CMake, Python 3 with `cogapp`, and a **full** (not shallow) git clone:
+```
+git clone --recursive https://github.com/dleer/OpenJKDF2_ARMv7-A.git
+cd OpenJKDF2_ARMv7-A
+
+export ANDROID_NDK_HOME=/path/to/android-ndk-r27c
+export ANDROID_HOME=/path/to/android-sdk
+./build_android_armv7.sh            # -> android-OpenJKDF2-armeabi-v7a.apk
+./build_android_armv7.sh install    # build, then adb install -r
+```
+Native libraries land in `packaging/android-project/app/src/main/jniLibs/armeabi-v7a/` and Gradle packages them.
+
+**Versioning.** `versionCode` is the git commit count, so each new commit produces a higher number and Android treats the APK as an update. `versionName` is `<engine version>-armv7.<commit count>+<short sha>`, with the engine version taken from `cmake_modules/version.cmake`. The build refuses to run from a shallow clone, because it would undercount and produce an APK that can't install over an existing one.
+
+**Signing.** Android only installs an update over an existing app if both are signed with the same key. When `OPENJKDF2_KEYSTORE` (path to a keystore), `OPENJKDF2_KEYSTORE_PASSWORD` and optionally `OPENJKDF2_KEY_ALIAS` (default `openjkdf2`) are set, Gradle signs with that key; otherwise it uses the machine's throwaway debug key. CI reads the key from two repository secrets (*Settings → Secrets and variables → Actions*):
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | the keystore file, base64-encoded |
+| `ANDROID_KEYSTORE_PASSWORD` | its password |
+
+To create a keystore: `keytool -genkeypair -keystore openjkdf2.keystore -storetype PKCS12 -alias openjkdf2 -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=OpenJKDF2 ARMv7"`. Keep the file and password backed up: losing them means users have to uninstall (and lose their data) to update. Local builds signed with a different key won't install over CI/release builds.
+
+**Publishing a release.** Push a tag starting with `v` from `master`:
+```
+git checkout master && git pull
+git tag -a v1.0.0 -m "OpenJKDF2 ARMv7 v1.0.0"
+git push origin v1.0.0
+```
+The workflow builds the tagged commit and publishes a GitHub Release named *OpenJKDF2 ARMv7 v1.0.0* with `OpenJKDF2-v1.0.0-armeabi-v7a.apk` attached and auto-generated notes listing the merged changes. Tags with a hyphen (e.g. `v1.1.0-beta1`) are marked as pre-releases. You can also create the tag from the web UI (*Releases → Draft a new release → Choose a tag → create new tag* on `master`, then *Publish*); the workflow then attaches the APK to that release.
+
+**Debugging on device.** `adb logcat` shows engine output under the `OpenJKDF2` tag, SDL under `SDL`, and the controllers Android reports at startup under `OpenJKDF2Input`.
+
+</details>
+
 <details>
   <summary>Emscripten/WebAssembly</summary>
 

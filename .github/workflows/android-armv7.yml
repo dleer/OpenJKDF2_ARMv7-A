@@ -4,11 +4,15 @@ on:
   push:
     branches:
       - master
-      - android-armv7-shield-k1
+    tags:
+      - 'v*'        # pushing a tag like v1.0.0 publishes a GitHub Release
   pull_request:
     branches:
       - master
   workflow_dispatch:
+
+permissions:
+  contents: write   # needed to create releases on tag pushes
 
 jobs:
   build:
@@ -80,3 +84,19 @@ jobs:
         with:
           name: OpenJKDF2-armeabi-v7a-apk
           path: android-OpenJKDF2-armeabi-v7a.apk
+
+      - name: Publish GitHub Release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          OUT="OpenJKDF2-${TAG}-armeabi-v7a.apk"
+          cp android-OpenJKDF2-armeabi-v7a.apk "$OUT"
+          PRERELEASE=""
+          case "$TAG" in *-*) PRERELEASE="--prerelease";; esac   # e.g. v1.1.0-beta1
+          gh release create "$TAG" "$OUT" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "OpenJKDF2 ARMv7 $TAG" \
+            --generate-notes $PRERELEASE \
+          || gh release upload "$TAG" "$OUT" --repo "$GITHUB_REPOSITORY" --clobber

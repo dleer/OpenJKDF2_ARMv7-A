@@ -1,8 +1,35 @@
-# OpenJKDF2
+# OpenJKDF2 — ARMv7-A Android fork
 
 ![MacOS Screenshot](docs/images/screenshot.png)
 
-## [Latest Releases](https://github.com/shinyquagsire23/OpenJKDF2/releases) | [Report a crash or bug](https://github.com/shinyquagsire23/OpenJKDF2/issues)
+## [Latest ARMv7 Releases](https://github.com/dleer/OpenJKDF2_ARMv7-A/releases) | [Report a bug in this fork](https://github.com/dleer/OpenJKDF2_ARMv7-A/issues) | [Upstream OpenJKDF2](https://github.com/shinyquagsire23/OpenJKDF2)
+
+> **About this fork.** This is a fork of [shinyquagsire23/OpenJKDF2](https://github.com/shinyquagsire23/OpenJKDF2) that adds a **32-bit ARMv7-A (`armeabi-v7a`) Android build for Android 7.0+ (API 24)**, developed and tested on the **NVIDIA Shield Tablet K1** (Tegra K1) with the original **NVIDIA Shield Controller**. Upstream's Android build is 64-bit only and needs Android 12. Everything else (other platforms, engine status below) follows upstream; for issues that aren't specific to this ARMv7 build, please report them upstream.
+>
+> See [Android ARMv7 (Shield Tablet K1)](#android-armv7-shield-tablet-k1) for installing, controllers and updates, and [BUILDING.md](BUILDING.md#android-armv7) for building and releasing.
+
+## Android ARMv7 (Shield Tablet K1)
+
+**Install.** Download `OpenJKDF2-<version>-armeabi-v7a.apk` from the [Releases page](https://github.com/dleer/OpenJKDF2_ARMv7-A/releases) and install it, either on the tablet (allow installs from unknown sources) or with `adb install -r <apk>`.
+
+**Game data.** A licensed copy of Jedi Knight: Dark Forces II is required (see below). The game reads its data from
+`/sdcard/Android/data/org.openjkdf2.app/files/jk1/` (the same layout as the directory tree further down: `episode/`, `resource/`, `MUSIC/`, `player/`). From a PC:
+```
+adb push <your JK folder>/. /sdcard/Android/data/org.openjkdf2.app/files/jk1/
+```
+Launch the app once first so Android creates the `files/` folder.
+
+**Controllers.** The NVIDIA Shield Controller (and other Android gamepads) work out of the box with an Xbox-style default layout; the on-screen touch controls hide automatically while a physical controller is connected. If a controller is detected but does nothing, capture `adb logcat` while pressing buttons and open an issue — lines tagged `OpenJKDF2Input` and `SDL Gamepad` show how the controller was recognised.
+
+**Updating.** Every release is signed with the same key and carries an increasing version code, so a new APK installs over the old one and keeps your game data and saves. **Do not uninstall to update:** uninstalling deletes `Android/data/org.openjkdf2.app`, including your game data and saves (back it up with `adb pull /sdcard/Android/data/org.openjkdf2.app/files` first if you must). The installed version is shown in *Settings → Apps → OpenJKDF2* as `<engine version>-armv7.<build number>+<commit>`.
+
+**Fork-specific changes**, compared to upstream:
+- 32-bit ARMv7 / API 24 toolchain and build (`build_android_armv7.sh`), and CI that builds, verifies and signs the APK.
+- Fixes for 32-bit ARM: unaligned save/network packet access (crashed on the first autosave), a 32-bit timer overflow after ~35 min of device uptime, and an angle-table bounds check.
+- Android 7 compatibility: no `libnativewindow` dependency; audio falls back from AAudio to OpenSL ES (music was silent on Android 7).
+- Shield Controller support: SDL's HIDAPI Shield driver is disabled on Android (it claimed the controller over USB and detached it from Android's input system); real gamepads always take the first joystick slot; a physical pad overrides a profile's "disable joystick" setting on touch devices.
+
+## About OpenJKDF2
 
 OpenJKDF2 is a function-by-function reimplementation of DF2 in C, with 64-bit ports to Windows 7+, macOS 10.15+, and Linux. Files are organized as closely to the original game as possible, based on symbols from the Grim Fandango Remaster Android/Linux/macOS port, as well as scattered assertions from various other games. It also contains the original versions of `byacc` and `flex` used for COG script parsing.
 
@@ -19,6 +46,7 @@ OpenJKDF2 supports the following configurations:
 | MacOS x86_64/AArch64 | OpenGL 3.3 | 64-bit MacOS compilation with SDL2 and OpenAL Soft. All release packages include both Intel and ARM64. |
 | 64-bit Linux/SDL2 | OpenGL 3.3 | 64-bit Linux compilation with SDL2 and OpenAL. |
 | ARM64 Android | OpenGL ES 3 | ARMv8 Android compilation with SDL2 and OpenAL Soft. |
+| ARMv7 Android 7.0+ *(this fork)* | OpenGL ES 3 | 32-bit `armeabi-v7a` Android (API 24+) compilation with SDL3 and OpenAL Soft. Tested on the NVIDIA Shield Tablet K1 with the Shield Controller. |
 | Nintendo DSi | Custom | Nintendo DSi port with hardware rendering, software audio. Extremely RAM-limited, supports emissive palettes. |
 | Dreamcast | Custom | KallistiOS+Dreamcast port with basic 3D rendering (no emissive palettes), HW accelerated audio including soundtrack and cutscenes. Extremely RAM-limited. |
 | 32-bit Windows/SDL2 | OpenGL 1.1 | Windows compilation with SDL2 and OpenAL Soft. DirectX dependencies are replaced with SDL2 and OpenAL. Targeting Windows XP ~ Windows 7 |
