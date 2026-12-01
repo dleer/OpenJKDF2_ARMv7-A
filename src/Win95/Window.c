@@ -1656,11 +1656,23 @@ int Window_Main_Linux(int argc, char** argv)
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_JOY_CONS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_XBOX, "1");
+    // Added: let Android's own input stack drive NVIDIA Shield controllers.
+    // With SDL's HIDAPI Shield driver enabled, the Android joystick backend
+    // skips the pad (HIDAPI claims VID 0955), so SDL reports 0 joysticks; on
+    // the first press HIDAPI requests USB permission (the dialog steals focus
+    // and cancels the input), then claims the controller's USB interface,
+    // which detaches it from Android's input system -- and HIDAPI gets no
+    // input from it either (Shield Tablet K1 + Shield Controller v01.03,
+    // 0955:7210). Result: detected, but completely dead.
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_SHIELD, "0");
     //SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "1");
     // SDL_HINT_ACCELEROMETER_AS_JOYSTICK has no SDL3 equivalent (removed).
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     SDL_SetHint("SDL_MIXER_DEBUG_MUSIC_INTERFACES", "1");
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "aaudio"); // This is fine for music tbh
+    // Added: AAudio only exists on Android 8.0+ (API 26). Naming it alone made
+    // SDL audio fail outright on Android 7 ("Failed MIX_CreateMixerDevice",
+    // no music); fall back to OpenSL ES there.
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "aaudio,openslES");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
 
