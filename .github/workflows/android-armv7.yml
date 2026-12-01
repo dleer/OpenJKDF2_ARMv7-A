@@ -120,8 +120,8 @@ jobs:
         run: |
           mkdir -p profiling
           cp "${{ steps.ndk.outputs.ndk-path }}/simpleperf/bin/android/arm/simpleperf" profiling/
-          cp packaging/android-profiling/profile_k1.sh packaging/android-profiling/README.txt profiling/
-          chmod +x profiling/simpleperf profiling/profile_k1.sh
+          cp packaging/android-profiling/* profiling/
+          chmod +x profiling/simpleperf profiling/*.sh
           file profiling/simpleperf
 
       - name: Upload profiling kit

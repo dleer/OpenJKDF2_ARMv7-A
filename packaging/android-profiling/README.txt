@@ -1,16 +1,26 @@
 OpenJKDF2 profiling kit (NVIDIA Shield Tablet K1 / ARMv7)
 
-simpleperf      - Android's CPU sampling profiler (from NDK r27c, 32-bit ARM build)
-profile_k1.sh   - runs it over adb and writes report.txt
+Needs a rooted tablet. Function names come from the game's own libraries.
 
-Needs: adb on the computer, USB debugging on, and a rooted tablet (the game
-is a release-style app, so profiling it requires root).
+INSTALL (once, from a computer with adb and USB debugging on)
+  Windows:      double-click install_simpleperf.bat
+  Mac / Linux:  ./install_simpleperf.sh
+  The first time, your root manager may ask to allow root for "shell": allow it.
 
-1. Start OpenJKDF2 and load a level. Stand somewhere typical.
-2. On the computer, in this folder:   ./profile_k1.sh 20
-   (Windows without a shell: run the adb lines from the script by hand.)
-3. Send report.txt.
+PROFILE FROM THE COMPUTER
+  1. Start OpenJKDF2, load a level, stand somewhere typical.
+  2. Windows: profile_k1.bat      Mac / Linux: ./profile_k1.sh
+     (optional argument: seconds to record, default 20)
+  3. Send report.txt.
 
-The game also has a built-in profiler: Setup > Display > Advanced >
-"Show GPU timings" shows CPU and GPU time per frame stage on screen and
-writes it to the log every second (lines starting "k1prof:" and "std3D:").
+PROFILE ON THE TABLET ALONE (after installing once)
+  1. Start OpenJKDF2 and load a level.
+  2. In a terminal app on the tablet:
+       su -c "sh /data/local/tmp/k1prof.sh 20 15"
+     (records 20 s after a 15 s delay; switch back to the game during the delay)
+  3. Send /sdcard/OpenJKDF2-perf-report.txt.
+
+BUILT-IN PROFILER (no tools needed)
+  Setup > Display > Advanced > "Show GPU timings" shows CPU and GPU time per
+  frame stage on screen and writes it to the log every second (lines starting
+  "k1prof:" and "std3D:").
