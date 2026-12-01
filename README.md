@@ -23,10 +23,19 @@ Launch the app once first so Android creates the `files/` folder.
 
 **Updating.** Every release is signed with the same key and carries an increasing version code, so a new APK installs over the old one and keeps your game data and saves. **Do not uninstall to update:** uninstalling deletes `Android/data/org.openjkdf2.app`, including your game data and saves (back it up with `adb pull /sdcard/Android/data/org.openjkdf2.app/files` first if you must). The installed version is shown in *Settings → Apps → OpenJKDF2* as `<engine version>-armv7.<build number>+<commit>`.
 
+**CPU requirement.** The native code is compiled for the Cortex-A15 generation (VFPv4 with fused multiply-add, hardware integer divide). It runs on the Tegra K1 and on any newer ARM CPU that can run 32-bit apps (Cortex-A7/A15/A17 and every ARMv8 core with 32-bit support), but not on older Cortex-A9/A8/A5 devices such as Tegra 2/3.
+
+**Rendering test options** (*Setup → Display → Advanced*, all off by default):
+- *Single-pass combine*: composites the scene in one pass instead of several. Same image, less memory traffic. Used when bloom and SSAO are off.
+- *10-bit scene color*: stores the scene as RGB10_A2 (still 32 bits per pixel) to reduce banding when gamma is raised. Translucent surfaces look slightly brighter in this mode, because the scene's alpha can't be kept at 2 bits.
+- *Dither final image*: adds a fine ordered dither after gamma. Needs single-pass combine.
+- *Show GPU timings*: shows the GPU time of the scene and post-processing passes, plus frame time, on screen and in `adb logcat` (tag `OpenJKDF2`).
+
 **Fork-specific changes**, compared to upstream:
 - 32-bit ARMv7 / API 24 toolchain and build (`build_android_armv7.sh`), and CI that builds, verifies and signs the APK. Upstream's CI for other platforms was removed.
 - Fixes for 32-bit ARM: unaligned save/network packet access (crashed on the first autosave), a 32-bit timer overflow after ~35 min of device uptime, and an angle-table bounds check.
 - Android 7 compatibility: no `libnativewindow` dependency; audio falls back from AAudio to OpenSL ES (music was silent on Android 7).
+- OpenGL ES 3.2 context with driver capability logging and debug output.
 - Shield Controller support: SDL's HIDAPI Shield driver is disabled on Android (it claimed the controller over USB and detached it from Android's input system); real gamepads always take the first joystick slot; a physical pad overrides a profile's "disable joystick" setting on touch devices.
 
 ## About OpenJKDF2

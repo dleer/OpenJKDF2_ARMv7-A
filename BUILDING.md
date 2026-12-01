@@ -205,7 +205,9 @@ The default deployment target is **iOS 18.0**, and Signing is ad-hoc by default.
 
 Targets 32-bit ARM (`armeabi-v7a`, NEON) at Android 7.0 / API 24, e.g. the NVIDIA Shield Tablet K1.
 
-**Easiest: let GitHub build it.** This is the only CI workflow in this fork. Every push to `master` and every pull request runs the *Android ARMv7 (Shield Tablet K1)* workflow (`.github/workflows/android-armv7.yml`). It builds the APK, checks that it only contains `armeabi-v7a` code and only links libraries that exist on Android 7, and attaches the APK to the run as the `OpenJKDF2-armeabi-v7a-apk` artifact (download it from the run's *Summary* page).
+**Easiest: let GitHub build it.** This is the only CI workflow in this fork. Every push to `master` and every pull request runs the *Android ARMv7 (Shield Tablet K1)* workflow (`.github/workflows/android-armv7.yml`). It builds the APK twice, in ARM (`arm`) and Thumb-2 (`thumb`) instruction encoding, so the two can be compared on the device. It checks that each APK only contains `armeabi-v7a` code, only links libraries that exist on Android 7, and contains Cortex-A15-generation instructions. The APKs are attached to the run as the `OpenJKDF2-armeabi-v7a-arm-apk` and `OpenJKDF2-armeabi-v7a-thumb-apk` artifacts (download them from the run's *Summary* page). Releases use the ARM build.
+
+**CPU flags.** All native code, including SDL, SDL_mixer and OpenAL, is compiled with `-march=armv7ve -mfpu=neon-vfpv4 -mtune=cortex-a15` (`cmake_modules/android_armv7_cpu_flags.cmake`, applied through `CMAKE_PROJECT_INCLUDE` so it comes after the NDK's own flags). Set `OPENJKDF2_ARM_MODE=thumb` to build in Thumb-2 encoding.
 
 **Building locally** needs the Android NDK (r27 tested), the Android SDK, JDK 17, CMake, Python 3 with `cogapp`, and a **full** (not shallow) git clone:
 ```
