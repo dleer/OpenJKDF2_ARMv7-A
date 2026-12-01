@@ -1,0 +1,130 @@
+# Rendering on the NVIDIA Shield Tablet K1
+
+This fork targets one device: the NVIDIA Shield Tablet K1 (Tegra K1, Android 7.0, 32-bit ARMv7), often played on a TV in console mode at full 1920×1080. This document describes how the renderer works, what was changed for the K1, and why each change suits that hardware. Timings are from the in-game profiler (*Setup → Display → Advanced → Show GPU timings*) in the first area of Nar Shaddaa with vsync off.
+
+## The hardware, and what it means for rendering
+
+| Tegra K1 (T124) | Consequence |
+|---|---|
+| 4× Cortex-A15 @ 2.2 GHz, 32-bit ARMv7 (VFPv4, NEON, hardware divide) | The engine runs on one core; per-frame CPU work must stay well under 16.7 ms. Code is compiled for the A15 (`-march=armv7ve -mfpu=neon-vfpv4 -mtune=cortex-a15`). |
+| GK20A GPU: 1 Kepler SMX, 192 CUDA cores, ~850 MHz | Plenty of shader ALU for a 1998 game. |
+| 4 color ROPs (4 pixels/clock), 8 bilinear texture fetches/clock | Full-screen passes at 1920×1080 cost ~0.6 ms each in fill alone; every extra full-screen layer counts. |
+| 64-bit LPDDR3, ~14.9 GB/s shared by CPU and GPU | Memory traffic is the scarce resource; copies, uploads and extra render targets all compete with the GPU. |
+| 128 KB GPU L2 | Too small to hold a 1080p render target; every pass goes to DRAM. |
+| Immediate-mode renderer with color and depth compression (not a tiler) | Full clears and fully overwritten targets stay compressed and cheap; `glInvalidateFramebuffer` avoids writing back data that is no longer needed. |
+| OpenGL ES 3.2, driver 361.00 | GLSL ES 3.20 (texture gather, sample masks), MSAA, anisotropic filtering, timer queries. |
+
+Two lessons came out of profiling. First, the game itself (logic, visibility, geometry) costs only 4–5 ms of CPU per frame. Most of the original slowness came from how this port handled the 2D HUD layer and the palette, not from the 1997 engine. Second, once that was fixed, the GPU and CPU each take about 13–15 ms per frame, so both matter.
+
+## How a frame is drawn
+
+1. **Game logic** (`sithUpdate`): physics, AI, COG scripts, sound. CPU only.
+2. **3D scene** (`sithDrawScene`): JK's renderer does visibility, transforms, clipping and lighting on the CPU (the original 1997 design), then hands triangles to `std3D_DrawRenderList`, which issues GL draw calls into the **scene framebuffer**:
+   - color (RGBA8, or RGB10_A2 with *10-bit scene color*),
+   - glow (FP16, or RGBA8 with *8-bit glow buffer*): the parts of textures that glow in the dark (lamps, screens, lights),
+   - depth/stencil,
+   - plus position and normal targets when SSAO is on.
+
+   With MSAA on, the scene renders into multisampled versions of these buffers instead.
+3. **First-person weapon** (`jkPlayer_DrawPov`): drawn into the same scene buffers after a depth clear.
+4. **HUD and text**: the original game draws its 2D HUD, inventory and messages in software into an 8-bit, screen-sized **menu buffer**. On this port some HUD pieces are drawn by the GPU instead (`jkHud_DrawGPU`). The automap and target circles go into a separate 8-bit **overlay buffer**.
+5. **Composite** (`std3D_DrawSceneFbo`): the scene color and glow are combined onto the screen with gamma, plus bloom and SSAO if enabled.
+6. **Presentation** (`std3D_DrawMenu`): the menu buffer is uploaded as a texture and drawn over the scene through the palette, then the GPU-drawn HUD and the overlay buffer (if in use).
+7. **Swap.**
+
+## What was changed for the K1, and why
+
+### Palette textures converted to true color (biggest GPU win)
+
+JK's textures are 8-bit indices into a 256-color palette, with a light table that maps each color to 64 darker versions. With *Texture filtering* on, the original port filtered these in the fragment shader: per pixel it fetched 4 texel indices, looked each up in the palette, looked each up in the light table and the palette again for the glow, then blended. That is about 13 dependent texture fetches per pixel, and on GLSL ES 3.00 the 4-index gather was emulated with 4 separate fetches.
+
+Now each paletted texture is converted once, when it is first used:
+- an RGBA8 copy of the texture (alpha 0 for palette index 0, used only by see-through materials);
+- glow maps holding the light-table color at the darkest light rows the shader uses (rows 0 and 10), created only when a texture has colors that can actually glow;
+- full mipmap chains, and optional anisotropic filtering.
+
+The shader then does one hardware-filtered fetch for the color and two for the glow. The result matches the old filtered path up close, and mipmaps remove distant shimmer.
+
+- **K1 relevance:** it trades per-pixel ALU and dependent fetches for memory. Texture fetches are cheap when they hit the texture cache, and mipmapped textures do. Anisotropic filtering measured as free in testing (8.0 ms scene at off, 4× and 16×).
+- **Measured:** GPU scene time fell from 13.2 ms to 8.0 ms.
+- **Unchanged:** with *Texture filtering* off, the original crisp palette path is used.
+
+### GLSL ES version follows the context
+
+Shaders compile as GLSL ES 3.20 on the K1 (3.10 or 3.00 on older drivers). Version 3.10 makes `textureGather` available, which speeds up the remaining palette-filtered cases. Version 3.20 adds `gl_SampleMask`, used for MSAA alpha to coverage. CI validates every shader at all three versions.
+
+### The 2D layers (the biggest CPU wins)
+
+The menu and overlay buffers are screen-sized: 1920×1080 bytes, about 2 MB each. The original port treated them as if they were 640×480:
+
+- **Fill and copy routines walked the buffers column by column**, touching a new cache line for every byte. Clearing one buffer took ~6–7 ms on the A15, and this happened twice per frame. Both routines now work row by row (`memset`/`memcpy` for plain copies). The copy routine (used for every font glyph and HUD sprite) also stopped rebuilding two SDL palettes with a memory allocation on every call; those palettes are never used for raw 8-bit copies.
+- **The overlay buffer** only holds the automap and target circles, yet it was cleared, uploaded and drawn every frame. Now that happens only when something was drawn into it.
+- **The menu buffer upload** sent all 2 MB to the GPU every frame. Now:
+  - the buffer is split into 16-row bands, and only bands with content now, or that had it last time, are uploaded;
+  - every fill, copy and line drawn into the buffer marks the bands it touches, so the game knows what changed without scanning 2 MB per frame (menus still scan, because their GUI code writes pixels directly);
+  - the per-frame clear only touches bands that had content;
+  - uploads rotate through three textures, so the driver never waits for the GPU to finish reading last frame's copy.
+- **K1 relevance:** CPU and GPU share 14.9 GB/s. Writing, scanning and uploading 2 MB buffers several times a frame wasted CPU time and also took memory bandwidth from the GPU.
+- **Measured:** frame prep + HUD went from 14.3 ms to ~0.7 ms of CPU, presentation from 5.2 ms to ~2.4 ms, and GPU UI time from 4.0 ms to 1.2 ms.
+
+### Scene buffer formats and the composite
+
+- ***Single-pass combine***: the original composite drew the scene color and the glow as two blended full-screen passes. The single-pass version reads both in one shader and writes the screen once. This saves one full-screen read-modify-write: ~0.6 ms of GPU post time.
+- ***10-bit scene color*** (RGB10_A2) keeps 32 bits per pixel, so it costs the same bandwidth as RGBA8 and stays compression-friendly, but has 4× finer steps for less banding when gamma is raised. Lower color depths (16-bit) were deliberately avoided: the K1 does not dither them, which causes the banding seen in many Unity games on this tablet.
+- ***Dither final image***: a cheap arithmetic ordered dither after gamma.
+- ***8-bit glow buffer***: with bloom off the glow is clamped to 0–1 anyway, so RGBA8 is enough and saves 4 bytes per pixel. It is used automatically under MSAA.
+- **Discarding unneeded data:** after compositing, the scene's depth/stencil is discarded with `glInvalidateFramebuffer`, so the driver doesn't write it back to memory. This is cheap on an immediate-mode GPU with compression and saves bandwidth.
+
+### MSAA and alpha to coverage
+
+- **How it works:** with MSAA on, the scene renders into a shared multisampled color + glow + depth set (one set, since it is consumed within the frame). Before the composite, a hardware blit resolves it into the normal scene textures, so bloom, the combine and everything after work unchanged. Then the multisampled data is discarded (`glInvalidateFramebuffer`).
+- **K1 relevance:** Kepler's color and depth compression works best with MSAA, because most pixels have identical samples. Shading still runs once per pixel.
+- **Measured:** 2× costs about +1.2 ms of scene and +1.3 ms of resolve; 4× costs about +2.2 ms and +1.4 ms.
+- **The blit resolve is kept on purpose:** resolving inside the combine shader would need 8 sample fetches per pixel, which is likely slower on the K1's texture units than the compression-aware blit.
+- **SSAO** reads per-pixel depth and normals, which don't resolve meaningfully, so MSAA and SSAO are mutually exclusive.
+- ***MSAA alpha to coverage*** gives see-through textures (grates, fences, railings) smooth edges. The texture's alpha, sharpened to about one pixel, picks how many samples a fragment covers (`gl_SampleMask`), and the covered samples are drawn opaque with the edge color un-mixed from palette color 0. Translucent surfaces (water, glass) are not affected.
+
+### Driver overhead
+
+- **GL debug output** (`KHR_debug`) is off by default, because it makes the driver do extra work on every call. Set the global setting `Window_bGlDebug` to 1 to turn it on while hunting GL errors.
+- ***Skip GL error checking*** requests a `KHR_no_error` context, so the driver can skip per-call validation. The engine runs without GL errors, so this is safe, but it is optional.
+
+### CPU code generation
+
+- **A15 instructions:** native code is compiled for the Cortex-A15 generation: VFPv4 with fused multiply-add, NEON, and hardware integer divide. These are common in transform and lighting code. The code still runs on any newer ARM core that can run 32-bit apps. CI checks the instructions are actually present in the binary.
+- **ARM vs Thumb-2:** ARM and Thumb-2 builds measured the same, so the build uses ARM.
+
+## What remains (latest measurements)
+
+Baseline with filtering on, no MSAA: about 14.3 ms per frame (70 fps, vsync off).
+
+- **GPU:** scene 8.5, post 3.3, UI 1.2 ms.
+- **CPU:** logic 1.4–3, 3D 3.5–4 (of which render-list submission 2–2.7), weapon 1.4–1.8, presentation ~2.4, composite 1–2 ms. Part of the composite and swap time is waiting on the GPU or display, not work.
+
+Next targets are render-list submission, the weapon draw, and presentation. Bloom and SSAO are still the original, expensive implementations; cheaper K1-oriented versions (a dual-filter bloom, a half-resolution depth-only SSAO) are planned.
+
+## Reading the profiler
+
+With *Show GPU timings* on, five lines appear on screen and in `adb logcat` every second:
+
+- `GPU scene / post / ui`: GPU time for the 3D scene, the composite (and MSAA resolve, bloom, SSAO), and everything drawn after it, measured with timer queries.
+- `CPU logic (snd ai phys cog misc) prep`: game logic, then frame preparation.
+- `CPU 3D (vis lit sect thing sub(gl) misc) pov`:
+  - `vis`: visible-sector search;
+  - `lit`: lights;
+  - `sect`: level geometry;
+  - `thing`: models and sprites;
+  - `sub`: render-list submission, with `gl` the GL calls themselves;
+  - `pov`: the first-person weapon.
+- `CPU hud comp pres(up ui) ev swap oth`:
+  - `hud`: software HUD;
+  - `comp`: composite;
+  - `pres`: presentation, with `up` the HUD texture upload and `ui` the GPU-drawn HUD;
+  - `ev`: input events;
+  - `swap`: buffer swap;
+  - `oth`: anything else.
+
+  The line ends with frame time and draw statistics.
+- The tag list shows the active options, e.g. `1pass 10bit dither glow8 filt msaa4 a2c af16`.
+
+Each value is the average milliseconds per frame over the last second. The zones are nested, and each reports its own time excluding nested zones, so the CPU numbers add up to the frame time.
