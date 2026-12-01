@@ -1074,6 +1074,25 @@ void stdControl_ReadControls()
             stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*i) + KEY_JOY1_HDOWN, !!(hatState & SDL_HAT_DOWN) /* button val */, stdControl_curReadTime);
         }
     }
+#ifdef TARGET_ANDROID
+    // Added: field diagnostics -- does polled gamepad state (what the engine
+    // actually reads each frame) ever show a pressed button?
+    {
+        static int nStateLogged = 0;
+        if (nStateLogged < 10) {
+            for (int j = 0; j < JK_NUM_JOYSTICKS; j++) {
+                if (!pGamepads[j]) continue;
+                for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
+                    if (SDL_GetGamepadButton(pGamepads[j], (SDL_GamepadButton)b)) {
+                        stdPlatform_Printf("[padstate] slot %d button %d pressed (controlOptions=0x%x)\n", j, b, sithWeapon_controlOptions);
+                        nStateLogged++;
+                    }
+                }
+            }
+        }
+    }
+#endif
+
 #if defined(TARGET_IOS) || defined(TARGET_ANDROID)
     // Added: a physical pad on a touch device must never be switched off by the
     // Joystick menu's "disable joystick" option (sithWeapon_controlOptions 0x20).

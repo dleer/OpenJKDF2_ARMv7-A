@@ -847,6 +847,50 @@ void Window_SdlUpdate()
                 break;
         }
 
+#ifdef TARGET_ANDROID
+        // Added: field diagnostics for "pad detected but no input". Logs the
+        // first few controller events SDL actually delivers to the engine, so a
+        // logcat shows whether input dies before SDL (Android/Java side) or after.
+        {
+            static int nPadEventsLogged = 0;
+            if (nPadEventsLogged < 40) {
+                switch (event.type) {
+                    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+                        stdPlatform_Printf("[padev] GAMEPAD_BUTTON_%s which=%d button=%d\n",
+                            event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? "DOWN" : "UP",
+                            (int)event.gbutton.which, (int)event.gbutton.button);
+                        nPadEventsLogged++;
+                        break;
+                    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                        if (event.gaxis.value > 16000 || event.gaxis.value < -16000) {
+                            stdPlatform_Printf("[padev] GAMEPAD_AXIS which=%d axis=%d value=%d\n",
+                                (int)event.gaxis.which, (int)event.gaxis.axis, (int)event.gaxis.value);
+                            nPadEventsLogged++;
+                        }
+                        break;
+                    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+                        stdPlatform_Printf("[padev] JOYSTICK_BUTTON_DOWN which=%d button=%d\n",
+                            (int)event.jbutton.which, (int)event.jbutton.button);
+                        nPadEventsLogged++;
+                        break;
+                    case SDL_EVENT_JOYSTICK_HAT_MOTION:
+                        stdPlatform_Printf("[padev] JOYSTICK_HAT which=%d hat=%d value=%d\n",
+                            (int)event.jhat.which, (int)event.jhat.hat, (int)event.jhat.value);
+                        nPadEventsLogged++;
+                        break;
+                    case SDL_EVENT_KEY_DOWN:
+                        stdPlatform_Printf("[padev] KEY_DOWN which=%d scancode=%d key=0x%x\n",
+                            (int)event.key.which, (int)event.key.scancode, (unsigned)event.key.key);
+                        nPadEventsLogged++;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+#endif
+
         if (event.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN || event.type == SDL_EVENT_JOYSTICK_BUTTON_UP) {
             const char* name = SDL_GetJoystickNameForID(event.jbutton.which);
             bIsOdin = name && strcmp(name, "Odin Controller") == 0;
