@@ -83,12 +83,18 @@ jobs:
             "$READELF" -d "$so" | grep NEEDED
           done
           # CPU attributes: expect VFPv4 + NEON with FMA + hardware divide (Cortex-A15 generation)
+          # (llvm-readelf prints each attribute as "TagName: X" / "Description: Y" lines)
+          attrs() { "$READELF" -A "$1" | awk '/TagName:/{t=$2} /Description:/{sub(/^[ \t]*Description: /,""); print t": "$0}'; }
           for so in apk_check/lib/armeabi-v7a/*.so; do
             echo "== attributes $so"
-            "$READELF" -A "$so" | grep -E "Tag_CPU_arch|Tag_FP_arch|Tag_Advanced_SIMD_arch|Tag_DIV_use|Tag_THUMB_ISA_use|Tag_ARM_ISA_use" || true
+            attrs "$so" | grep -E "^(CPU_arch|FP_arch|Advanced_SIMD_arch|DIV_use|ARM_ISA_use|THUMB_ISA_use):" || true
           done
-          "$READELF" -A apk_check/lib/armeabi-v7a/libmain.so | grep -q "Tag_FP_arch: VFPv4"
-          "$READELF" -A apk_check/lib/armeabi-v7a/libmain.so | grep -q "Tag_DIV_use: Allowed in v7-A with integer division extension"
+          if ! attrs apk_check/lib/armeabi-v7a/libmain.so | grep -q "^FP_arch: VFPv4" \
+             || ! attrs apk_check/lib/armeabi-v7a/libmain.so | grep -q "^DIV_use: Allowed in v7-A with integer division extension"; then
+            echo "::error::libmain.so is not built for the Cortex-A15 generation (VFPv4 + hardware divide)"
+            "$READELF" -A apk_check/lib/armeabi-v7a/libmain.so | head -120
+            exit 1
+          fi
           # Fail if any 64-bit-only or API>=26-only library slipped in
           ! unzip -l "$APK" | grep -q "lib/arm64-v8a/"
           ! "$READELF" -d apk_check/lib/armeabi-v7a/*.so | grep -q "libnativewindow.so"
