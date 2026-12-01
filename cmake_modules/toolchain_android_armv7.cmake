@@ -13,14 +13,10 @@ set(ANDROID_NDK $ENV{ANDROID_NDK_HOME})
 
 include("$ENV{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake")
 
-# Cortex-A15-generation code: VFPv4/NEON with fused multiply-add and hardware
-# integer divide (armv7ve), scheduled for the A15. VFPv4 and SDIV/UDIV are
-# present on every A7/A15/A17 and mandatory in ARMv8's 32-bit mode, so this
-# runs on all newer ARM CPUs that run 32-bit code; only pre-A15 cores (A9/A8/A5)
-# are excluded. Appended after the NDK's own flags so these take precedence.
+# Cortex-A15-generation CPU flags for every project built with this toolchain
+# (see android_armv7_cpu_flags.cmake for why this isn't done via *_FLAGS_INIT).
 set(OPENJKDF2_ARMV7_CPU_FLAGS "-march=armv7ve -mfpu=neon-vfpv4 -mtune=cortex-a15")
-string(APPEND CMAKE_C_FLAGS_INIT " ${OPENJKDF2_ARMV7_CPU_FLAGS}")
-string(APPEND CMAKE_CXX_FLAGS_INIT " ${OPENJKDF2_ARMV7_CPU_FLAGS}")
+set(CMAKE_PROJECT_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/android_armv7_cpu_flags.cmake")
 
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
