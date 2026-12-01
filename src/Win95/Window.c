@@ -75,6 +75,7 @@ int Window_screenYSize = WINDOW_DEFAULT_HEIGHT;
 int Window_isHiDpi = 0;
 int Window_isFullscreen = 0;
 int Window_needsRecreate = 0;
+int Window_bGlNoError = 0; // Added (K1): request a KHR_no_error GL context
 int Window_bShouldPopSteamKeyboard = 0;
 
 void Window_SetHiDpi(int val)
@@ -87,6 +88,19 @@ void Window_SetHiDpi(int val)
     }
 
     wuRegistry_SaveBool("Window_isHiDpi", Window_isHiDpi);
+}
+
+// Added (K1): GL context without error checking. Global (not per player),
+// because the context is created before a player profile is loaded.
+void Window_SetGlNoError(int val)
+{
+    val = val ? 1 : 0;
+    if (Window_bGlNoError != val)
+    {
+        Window_bGlNoError = val;
+        Window_needsRecreate = 1;
+    }
+    wuRegistry_SaveBool("Window_bGlNoError", Window_bGlNoError);
 }
 
 void Window_SetFullscreen(int val)
@@ -1554,9 +1568,19 @@ void Window_RecreateSDL2Window()
         exit(-1);
     }
 #else
+#ifdef TARGET_ANDROID
+    // Added (K1): optional no-error context (the driver skips per-call error checks)
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_NO_ERROR, Window_bGlNoError ? 1 : 0);
+#endif
     glWindowContext = SDL_GL_CreateContext(displayWindow);
 
 #ifdef TARGET_ANDROID
+    if (glWindowContext == NULL && Window_bGlNoError)
+    {
+        stdPlatform_Printf("Window: no-error GL context failed (%s), retrying without\n", SDL_GetError());
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_NO_ERROR, 0);
+        glWindowContext = SDL_GL_CreateContext(displayWindow);
+    }
     // Added: ES fallbacks (3.2 -> 3.1 -> 3.0) before the desktop-profile retries below
     for (int esMinor = 1; esMinor >= 0 && glWindowContext == NULL; esMinor--)
     {
@@ -1762,6 +1786,7 @@ int Window_Main_Linux(int argc, char** argv)
 
     int fullscreen = wuRegistry_GetBool("Window_isFullscreen", 0);
     int hidpi = wuRegistry_GetBool("Window_isHiDpi", 0);
+    Window_bGlNoError = wuRegistry_GetBool("Window_bGlNoError", 0); // Added (K1)
     Window_SetFullscreen(fullscreen);
     Window_SetHiDpi(hidpi);
     Window_RecreateSDL2Window();

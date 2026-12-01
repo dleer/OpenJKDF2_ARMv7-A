@@ -100,8 +100,10 @@ static void K1Prof_Report(uint64_t periodNs)
              worldMs, K1Prof_Ms(K1P_VIS), K1Prof_Ms(K1P_LIGHTS), K1Prof_Ms(K1P_SECTORS), K1Prof_Ms(K1P_THINGS), K1Prof_Ms(K1P_GL), K1Prof_Ms(K1P_WORLD),
              K1Prof_Ms(K1P_POV));
     snprintf(line3, sizeof(line3),
-             "CPU hud %.1f comp %.1f pres %.1f ev %.1f swap %.1f other %.1f | %.1f ms (max %.1f) | %.0f flush %.0f vtx",
-             K1Prof_Ms(K1P_HUD), K1Prof_Ms(K1P_COMPOSITE), K1Prof_Ms(K1P_PRESENT), K1Prof_Ms(K1P_EVENTS), K1Prof_Ms(K1P_SWAP), K1Prof_Ms(K1P_OTHER),
+             "CPU hud %.1f comp %.1f pres %.1f(up %.1f ui %.1f) ev %.1f swap %.1f oth %.1f | %.1f ms (max %.1f) | %.0f fl %.0f vtx",
+             K1Prof_Ms(K1P_HUD), K1Prof_Ms(K1P_COMPOSITE),
+             K1Prof_Ms(K1P_PRESENT) + K1Prof_Ms(K1P_HUDUP) + K1Prof_Ms(K1P_UILIST), K1Prof_Ms(K1P_HUDUP), K1Prof_Ms(K1P_UILIST),
+             K1Prof_Ms(K1P_EVENTS), K1Prof_Ms(K1P_SWAP), K1Prof_Ms(K1P_OTHER),
              frameMs, (double)K1Prof_frameMaxNs / 1000000.0, flushes, verts);
 
     stdPlatform_Printf("k1prof: %s | %s | %s | frames %u unbalanced %u\n", line1, line2, line3,

@@ -40,6 +40,8 @@ int Window_DefaultHandler(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, voi
 extern int Window_isHiDpi;
 extern int Window_isFullscreen;
 void Window_SetHiDpi(int val);
+extern int Window_bGlNoError;          // Added (K1)
+void Window_SetGlNoError(int val);     // Added (K1)
 void Window_SetFullscreen(int val);
 
 

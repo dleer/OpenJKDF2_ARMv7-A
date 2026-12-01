@@ -4,6 +4,7 @@
 #include "Raster/rdZRaster.h"
 #include "Win95/stdDisplay.h"
 #include "Win95/Window.h"
+#include "Platform/wuRegistry.h" // Added (K1): global GL debug setting
 #include "Win95/Video.h"
 #include "World/sithWorld.h"
 #include "Engine/rdColormap.h"
@@ -281,8 +282,16 @@ static void std3D_K1_InitGLInfo(void)
     if (!std3D_k1_glColorMaski) std3D_k1_glColorMaski = (k1_PFNGLCOLORMASKI)SDL_GL_GetProcAddress("glColorMaskiEXT");
     std3D_k1_glInvalidateFramebuffer = (k1_PFNGLINVALIDATEFRAMEBUFFER)SDL_GL_GetProcAddress("glInvalidateFramebuffer");
 
-    // Driver debug output (no debug context, so no extra driver overhead requested)
-    if (std3D_k1_glesMinor >= 2 || bHasKhrDebug)
+    // Added (K1): report whether the context skips error checking
+    {
+        GLint ctxFlags = 0;
+        glGetIntegerv(0x821E /* GL_CONTEXT_FLAGS */, &ctxFlags);
+        stdPlatform_Printf("std3D: GL error checking %s\n", (ctxFlags & 0x8 /* NO_ERROR_BIT */) ? "off (KHR_no_error)" : "on");
+    }
+
+    // Driver debug output costs CPU time on every call, so it is off unless
+    // asked for (global registry setting "Window_bGlDebug" = 1).
+    if ((std3D_k1_glesMinor >= 2 || bHasKhrDebug) && wuRegistry_GetBool("Window_bGlDebug", 0))
     {
         k1_PFNGLDEBUGMESSAGECALLBACK pfnCallback = (k1_PFNGLDEBUGMESSAGECALLBACK)SDL_GL_GetProcAddress("glDebugMessageCallback");
         if (!pfnCallback) pfnCallback = (k1_PFNGLDEBUGMESSAGECALLBACK)SDL_GL_GetProcAddress("glDebugMessageCallbackKHR");
@@ -502,10 +511,13 @@ static void std3D_K1_DiscardSceneDepth(void)
 
 // Glow buffer options only apply while bloom (the glow buffer's real user)
 // and SSAO are off.
+static int std3D_K1_WantedMsaaSamples(void);
 static int std3D_K1_WantGlow8(void)
 {
 #ifdef QOL_IMPROVEMENTS
-    return jkPlayer_bGlow8 && !jkPlayer_enableBloom;
+    // With MSAA the glow buffer is stored and resolved per sample; 8 bits is
+    // all it needs without bloom, so use it automatically there.
+    return (jkPlayer_bGlow8 || std3D_K1_WantedMsaaSamples()) && !jkPlayer_enableBloom;
 #else
     return 0;
 #endif
@@ -2329,7 +2341,9 @@ void std3D_DrawMenu()
     glActiveTexture(GL_TEXTURE0 + 0);
     // Added (K1 port): upload into the next texture of a small ring, so the
     // driver never has to wait for the GPU to finish reading last frame's copy.
+    K1Prof_Push(K1P_HUDUP);
     stdDisplay_UploadMenuTexture(); // binds the texture, uploads only changed row bands
+    K1Prof_Pop();
 
     //GLushort data_elements[32 * 3];
     glActiveTexture(GL_TEXTURE0 + 1);
@@ -2641,7 +2655,9 @@ void std3D_DrawMenu()
     glDisableVertexAttribArray(programMenu_attribute_coord3d);
 
     std3D_DrawMapOverlay();
+    K1Prof_Push(K1P_UILIST);
     std3D_DrawUIRenderList();
+    K1Prof_Pop();
 
     last_flags = 0;
 }

@@ -34,6 +34,8 @@ enum K1ProfZone
     K1P_PRESENT,    // menu/HUD overlay upload and draw, frame finish
     K1P_EVENTS,     // SDL event polling and input dispatch
     K1P_SWAP,       // SDL_GL_SwapWindow (waiting on GPU / vsync)
+    K1P_HUDUP,      // menu/HUD buffer scan + upload (inside PRESENT)
+    K1P_UILIST,     // GPU-drawn HUD/UI bitmaps (inside PRESENT)
     K1P_COUNT
 };
 

@@ -1,4 +1,4 @@
-MSGS 134          # <--- DON'T FORGET TO UPDATE THIS COUNT
+MSGS 136          # <--- DON'T FORGET TO UPDATE THIS COUNT
 
 #  "<key>"     <unused number>   "<string>"
 
@@ -65,6 +65,8 @@ MSGS 134          # <--- DON'T FORGET TO UPDATE THIS COUNT
    "GUIEXT_ANISOTROPY_HINT"               0 "Keeps textures sharp at steep angles (needs texture filtering on)."
    "GUIEXT_MSAA"                          0 "Anti-aliasing (MSAA)"
    "GUIEXT_MSAA_HINT"                     0 "Smooths polygon edges. Turns SSAO off."
+   "GUIEXT_EN_GL_NO_ERROR"                0 "Skip GL error checking"
+   "GUIEXT_EN_GL_NO_ERROR_HINT"           0 "Ask the driver for a context without error checking (less CPU per draw call)."
 
 # TWL-only for now
    "GUIEXT_EN_EMISSIVE_TEXTURES"          0 "Enable emissive textures"

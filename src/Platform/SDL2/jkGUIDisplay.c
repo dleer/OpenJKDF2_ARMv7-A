@@ -97,7 +97,7 @@ static jkGuiElement jkGuiDisplay_aElements[31] = {
 
 static jkGuiMenu jkGuiDisplay_menu = { jkGuiDisplay_aElements, 0, 0xFF, 0xE1, 0x0F, 0, 0, jkGui_stdBitmaps, jkGui_stdFonts, 0, 0, "thermloop01.wav", "thrmlpu2.wav", 0, 0, 0, 0, 0, 0 };
 
-static jkGuiElement jkGuiDisplay_aElementsAdvanced[22] = { 
+static jkGuiElement jkGuiDisplay_aElementsAdvanced[23] = { 
     { ELEMENT_TEXT,        0,            0, NULL,                   3, {0, 410, 640, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     { ELEMENT_TEXT,        0,            6, "GUI_SETUP",            3, {20, 20, 600, 40},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     { ELEMENT_TEXTBUTTON,  GUI_GENERAL,  2, "GUI_GENERAL",          3, {20, 80, 120, 40},   1, 0, "GUI_GENERAL_HINT",          0, 0, 0, {0}, 0},
@@ -124,6 +124,8 @@ static jkGuiElement jkGuiDisplay_aElementsAdvanced[22] = {
     { ELEMENT_SLIDER,      0,            0, (const char*)4,                 0, {330, 255, 290, 30}, 1, 0, "GUIEXT_ANISOTROPY_HINT", jkGuiDisplay_AnisotropyDraw, 0, slider_images, {0}, 0},
     { ELEMENT_TEXT,        0,            0, NULL,                           2, {340, 295, 290, 20}, 1, 0, NULL,                               0, 0, 0, {0}, 0},
     { ELEMENT_SLIDER,      0,            0, (const char*)2,                 0, {330, 315, 290, 30}, 1, 0, "GUIEXT_MSAA_HINT",       jkGuiDisplay_MsaaDraw,       0, slider_images, {0}, 0},
+    // 21
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GL_NO_ERROR",        0, {330, 350, 300, 40}, 1, 0, "GUIEXT_EN_GL_NO_ERROR_HINT",       0, 0, 0, {0}, 0},
 
     { ELEMENT_END,         0,            0, NULL,                   0, {0},                 0, 0, NULL,                        0, 0, 0, {0}, 0},
 };
@@ -236,6 +238,7 @@ int jkGuiDisplay_ShowAdvanced()
     jkGuiDisplay_aElementsAdvanced[18].selectedTextEntry = jkPlayer_k1Anisotropy;
     jkGuiDisplay_aElementsAdvanced[19].wstr = msaa_text;
     jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry = jkPlayer_k1Msaa;
+    jkGuiDisplay_aElementsAdvanced[21].selectedTextEntry = Window_bGlNoError;
     
     jkGuiRend_MenuSetReturnKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[7]);
     jkGuiRend_MenuSetEscapeKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[8]);
@@ -257,6 +260,7 @@ int jkGuiDisplay_ShowAdvanced()
             jkPlayer_bK1AlphaToCoverage = jkGuiDisplay_aElementsAdvanced[16].selectedTextEntry;
             jkPlayer_k1Anisotropy = jkGuiDisplay_aElementsAdvanced[18].selectedTextEntry;
             jkPlayer_k1Msaa = jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry;
+            Window_SetGlNoError(jkGuiDisplay_aElementsAdvanced[21].selectedTextEntry); // recreates the GL context if changed
             // MSAA and the current SSAO can't run together; the setting just chosen wins.
             if (jkPlayer_k1Msaa)
                 jkPlayer_enableSSAO = 0;

@@ -3,6 +3,7 @@
 #include "stdPlatform.h"
 #include "jk.h"
 #include "Win95/Video.h"
+#include "Main/jkGame.h" // Added (K1): jkGame_isDDraw
 #include "Win95/Window.h"
 #include "General/stdColor.h"
 #include "Gui/jkGUIRend.h"   // Added: PNG menu background support
@@ -58,6 +59,10 @@ uint32_t stdDisplay_NextMenuTexture(void)
 #define STDDISPLAY_BAND_ROWS 16
 #define STDDISPLAY_MAX_BANDS 512
 static uint8_t stdDisplay_aBandHasContent[STDDISPLAY_MENU_TEX_RING][STDDISPLAY_MAX_BANDS];
+// What the menu buffer itself held at the last in-game scan (for the next clear)
+static uint8_t stdDisplay_aBufBandHasContent[STDDISPLAY_MAX_BANDS];
+static int stdDisplay_bBufBandsValid = 0;
+static uint32_t stdDisplay_bufBandsW = 0, stdDisplay_bufBandsH = 0;
 
 static int stdDisplay_RowsHaveContent(const uint8_t* pRow, uint32_t pitch, uint32_t width, uint32_t rows)
 {
@@ -90,6 +95,11 @@ void stdDisplay_UploadMenuTexture(void)
     uint32_t height = Video_menuBuffer.format.height;
     uint32_t numBands = (height + STDDISPLAY_BAND_ROWS - 1) / STDDISPLAY_BAND_ROWS;
 
+    // The scan below records what the buffer holds, for stdDisplay_ClearMenuBuffer.
+    // Only trusted in-game, where nothing writes the buffer between this scan and
+    // the next frame's clear.
+    stdDisplay_bBufBandsValid = 0;
+
     // Unusual sizes, or no ring: upload everything (the original behaviour)
     if (!stdDisplay_aMenuTexRing[0] || numBands > STDDISPLAY_MAX_BANDS || (pitch & 3) || ((uintptr_t)pPixels & 3)) {
         glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
@@ -110,6 +120,7 @@ void stdDisplay_UploadMenuTexture(void)
             int bHas = stdDisplay_RowsHaveContent(pPixels + (size_t)y0 * pitch, pitch, width, rows);
             bUpload = bHas || pHad[b];
             pHad[b] = (uint8_t)bHas;
+            stdDisplay_aBufBandHasContent[b] = (uint8_t)bHas;
         }
         if (bUpload) {
             if (!runLen) runStart = b;
@@ -128,6 +139,33 @@ void stdDisplay_UploadMenuTexture(void)
 
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+
+    stdDisplay_bBufBandsValid = jkGame_isDDraw ? 1 : 0;
+    stdDisplay_bufBandsW = width;
+    stdDisplay_bufBandsH = height;
+}
+
+// Added (K1 port): per-frame clear of the menu/HUD buffer. Bands that the last
+// in-game scan found empty are still empty, so only the others are cleared.
+void stdDisplay_ClearMenuBuffer(tVBuffer* vbuf, int fillColor)
+{
+    if (vbuf != &Video_menuBuffer || fillColor != 0 || !stdDisplay_bBufBandsValid || !vbuf->sdlSurface
+        || vbuf->format.width != stdDisplay_bufBandsW || vbuf->format.height != stdDisplay_bufBandsH)
+    {
+        stdDisplay_VBufferFill(vbuf, fillColor, 0);
+        return;
+    }
+    uint8_t* pPixels = (uint8_t*)vbuf->sdlSurface->pixels;
+    uint32_t pitch = (uint32_t)vbuf->sdlSurface->pitch;
+    uint32_t height = vbuf->format.height;
+    uint32_t numBands = (height + STDDISPLAY_BAND_ROWS - 1) / STDDISPLAY_BAND_ROWS;
+    for (uint32_t b = 0; b < numBands; b++) {
+        if (!stdDisplay_aBufBandHasContent[b]) continue;
+        uint32_t y0 = b * STDDISPLAY_BAND_ROWS;
+        uint32_t rows = (y0 + STDDISPLAY_BAND_ROWS > height) ? (height - y0) : STDDISPLAY_BAND_ROWS;
+        memset(pPixels + (size_t)y0 * pitch, 0, (size_t)rows * pitch);
+        stdDisplay_aBufBandHasContent[b] = 0;
+    }
 }
 uint32_t Video_overlayTexId = 0;
 rdColor24 stdDisplay_masterPalette[256];
