@@ -48,7 +48,8 @@ uint32_t Linux_TimeMs()
     clock_gettime(CLOCK_MONOTONIC, &_t);
 #endif
 
-    return _t.tv_sec*1000 + lround(_t.tv_nsec/1.0e6);
+    // Widen before multiplying: tv_sec is a 32-bit long on ARMv7/x86 targets
+    return (uint32_t)((uint64_t)_t.tv_sec*1000 + lround(_t.tv_nsec/1.0e6));
 #endif
 }
 
@@ -66,7 +67,8 @@ uint64_t Linux_TimeUs()
     clock_gettime(CLOCK_MONOTONIC, &_t);
 #endif
 
-    return _t.tv_sec*1000000 + lround(_t.tv_nsec/1.0e3);
+    // Widen before multiplying: on 32-bit targets this overflowed after ~35min uptime
+    return (uint64_t)_t.tv_sec*1000000 + lround(_t.tv_nsec/1.0e3);
 #endif
 }
 

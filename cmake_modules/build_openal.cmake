@@ -8,7 +8,7 @@ else()
     set(ALSOFT_STATIC_STDCXX FALSE)
 endif()
 
-if(PLAT_MINGW_X86_32)
+if(PLAT_MINGW_X86_32 OR PLAT_ANDROID_ARMV7)
     set(CAN_WE_SSE FALSE)
 else()
     set(CAN_WE_SSE TRUE)

@@ -1,6 +1,7 @@
 #include "Platform/stdControl.h"
 
 #include "Devices/sithControl.h"
+#include "World/sithWeapon.h"
 #include "Win95/Window.h"
 #include "stdPlatform.h"
 #include "Main/jkQuakeConsole.h"
@@ -338,34 +339,58 @@ void stdControl_InitSdlJoysticks()
     int numJoysticks = 0;
     SDL_JoystickID* aJoystickIds = SDL_GetJoysticks(&numJoysticks);
     stdPlatform_Printf ("SDL has %u joysticks.\n", numJoysticks);
-    for (int i = 0; i < numJoysticks; i++) {
+    // Added: assign slots compactly, recognised gamepads first. Previously the
+    // slot was the device's index in SDL's list, so any non-gamepad input device
+    // enumerated ahead of the pad (or a skipped one) pushed it to JOY2+, where
+    // none of the default bindings (all on JOY1) apply -- e.g. the NVIDIA
+    // Shield Controller on the Shield Tablet.
+    int i = 0;
+    for (int pass = 0; pass < 2; pass++)
+    for (int devIdx = 0; devIdx < numJoysticks; devIdx++) {
         if (i >= JK_NUM_JOYSTICKS) break;
 
-        SDL_JoystickID joyId = aJoystickIds[i];
+        SDL_JoystickID joyId = aJoystickIds[devIdx];
         int bIsController = SDL_IsGamepad(joyId);
+        if (bIsController != (pass == 0)) continue;
+
+        const char* pJoyName = SDL_GetJoystickNameForID(joyId);
+        if (!pJoyName) pJoyName = "";
+        if (!strcmp(pJoyName, "Android Accelerometer")) {
+            continue;
+        }
+
         int numAxes = 0;
         int numButtons = 0;
         int numHats = 0;
 
         if (bIsController) {
             pGamepads[i] = SDL_OpenGamepad(joyId);
-            if (!pGamepads[i]) break;
+            if (!pGamepads[i]) continue;
 
             numAxes = 6;
             numButtons = 16;
             numHats = 1;
 
             stdPlatform_Printf("SDL Gamepad %u: %s, %u axes %u buttons %u hats\n", i, SDL_GetJoystickNameForID(joyId), numAxes, numButtons, numHats, bIsController);
+            // Added: field diagnostics for "pad detected but dead" reports
+            {
+                char* pMapping = SDL_GetGamepadMapping(pGamepads[i]);
+                stdPlatform_Printf("SDL Gamepad %u: vid=%04x pid=%04x mapping=%s controlOptions=0x%x\n", i,
+                                   SDL_GetJoystickVendorForID(joyId), SDL_GetJoystickProductForID(joyId),
+                                   pMapping ? pMapping : "(none)", sithWeapon_controlOptions);
+                SDL_free(pMapping);
+            }
         }
         else {
             pJoysticks[i] = SDL_OpenJoystick(joyId);
-            if (!pJoysticks[i]) break;
+            if (!pJoysticks[i]) continue;
 
             numAxes = SDL_GetNumJoystickAxes(pJoysticks[i]);
             numButtons = SDL_GetNumJoystickButtons(pJoysticks[i]);
             numHats = SDL_GetNumJoystickHats(pJoysticks[i]);
 
-            stdPlatform_Printf("SDL Joystick %u: %s, %u axes %u buttons %u hats\n", i, SDL_GetJoystickNameForID(joyId), numAxes, numButtons, numHats);
+            stdPlatform_Printf("SDL Joystick %u: %s, %u axes %u buttons %u hats (vid=%04x pid=%04x, no SDL gamepad mapping)\n", i, SDL_GetJoystickNameForID(joyId), numAxes, numButtons, numHats,
+                               SDL_GetJoystickVendorForID(joyId), SDL_GetJoystickProductForID(joyId));
         }
 
         if (numButtons > JK_JOYSTICK_BUTTON_STRIDE + JK_JOYSTICK_EXT_BUTTON_STRIDE) {
@@ -381,11 +406,8 @@ void stdControl_InitSdlJoysticks()
         //    quirks |= QUIRK_NINTENDO_TRIGGER_AXIS_TO_BUTTON;
         //}
 
-        if (!strcmp(SDL_GetJoystickNameForID(joyId), "Odin Controller") && !bIsController) {
+        if (!strcmp(pJoyName, "Odin Controller") && !bIsController) {
             quirks |= QUIRK_ODIN_CONTROLLLER;
-        }
-        else if (!strcmp(SDL_GetJoystickNameForID(joyId), "Android Accelerometer")) {
-            continue;
         }
 
         if (quirks & (QUIRK_NINTENDO_TRIGGER_AXIS_TO_BUTTON | QUIRK_ODIN_CONTROLLLER)) {
@@ -404,6 +426,7 @@ void stdControl_InitSdlJoysticks()
         for (int j = 0; j < numAxes; j++) {
             stdControl_RegisterAxis((JK_JOYSTICK_AXIS_STRIDE*i) + AXIS_JOY1_X + j, -0x7FFF, 0x7FFF, 0.2);
         }
+        i++;
     }
     SDL_free(aJoystickIds);
 
@@ -1051,6 +1074,25 @@ void stdControl_ReadControls()
             stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*i) + KEY_JOY1_HDOWN, !!(hatState & SDL_HAT_DOWN) /* button val */, stdControl_curReadTime);
         }
     }
+#if defined(TARGET_IOS) || defined(TARGET_ANDROID)
+    // Added: a physical pad on a touch device must never be switched off by the
+    // Joystick menu's "disable joystick" option (sithWeapon_controlOptions 0x20).
+    // jkTouchControls_ReadControls() strips that bit, but only while the
+    // on-screen pad is drawn -- and connecting a real pad hides it. Profiles
+    // carried over from desktop installs often have the bit set, and
+    // sithControl_ReadConf() reloads it on every level load, after which every
+    // binding on the real pad (sticks and buttons) is silently discarded by
+    // sithControl_ReadControls(): the pad is detected but does nothing.
+    if (stdControl_bHasPhysicalJoystick && (sithWeapon_controlOptions & 0x20)) {
+        static int bLoggedOverride = 0;
+        if (!bLoggedOverride) {
+            stdPlatform_Printf("stdControl: physical pad present, overriding 'disable joystick' (controlOptions=0x%x)\n", sithWeapon_controlOptions);
+            bLoggedOverride = 1;
+        }
+        sithWeapon_controlOptions &= ~0x20;
+    }
+#endif
+
     // Added: fold the on-screen touch pad in before the mouse read -- it feeds
     // look deltas into the same Window_lastXRel/YRel that ReadMouse consumes.
     jkTouchControls_ReadControls();

@@ -174,7 +174,9 @@ void stdMath_SinCos(flex_t angle, flex_t *pSinOut, flex_t *pCosOut)
     v6 = a1 - stdMath_Floor(a1);
     quantized = (int32_t)a1;
     // TODO quantized is set to -0x800000000??
-#if defined(ARCH_64BIT) || defined(EXPERIMENTAL_FIXED_POINT)
+// Also on 32-bit ARM: out-of-range float->int conversions saturate there
+// instead of producing x86's 0x80000000, so the table index can run wild.
+#if defined(ARCH_64BIT) || defined(EXPERIMENTAL_FIXED_POINT) || defined(__arm__)
     if (quantized > 0x8000 || quantized < -0x8000)
     {
         quantized = 0;
