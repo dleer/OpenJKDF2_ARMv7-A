@@ -24,6 +24,7 @@
 #include "SDL2_helper.h"
 #include "General/stdString.h"
 #include "Main/jkDev.h"
+#include "Platform/k1Prof.h" // Added: K1 CPU profiler
 
 #ifdef WIN32
 // Force Optimus/AMD to use non-integrated GPUs by default.
@@ -3258,7 +3259,9 @@ void std3D_DrawSceneFbo()
 
     std3D_K1_SceneCpuEnd();
     std3D_K1_BeginQuery(K1_TQ_POST); // also ends the scene query
+    K1Prof_Push(K1P_COMPOSITE);
     std3D_DrawSceneFbo_Composite();
+    K1Prof_Pop();
     std3D_K1_EndFrameTiming();
 }
 

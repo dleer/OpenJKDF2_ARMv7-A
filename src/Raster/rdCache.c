@@ -1,4 +1,5 @@
 #include "rdCache.h"
+#include "Platform/k1Prof.h" // Added: K1 CPU profiler
 
 #include "Engine/rdroid.h"
 #include "Engine/rdActive.h"
@@ -1386,6 +1387,9 @@ void rdCache_DrawRenderList()
 {
     if ( rdCache_totalVerts )
     {
+        K1Prof_Push(K1P_GL);
+        K1Prof_Count(K1PC_FLUSHES, 1);
+        K1Prof_Count(K1PC_VERTS, rdCache_totalVerts);
         // Added: ported from OpenJones3D rdCache_SendFaceListToHardware, which asserts
         //        rdCache_totalVerts < RDCACHE_VERTBUFFERSIZE right before the std3D draw.
         //        DF2 refactored that draw submission into rdCache_DrawRenderList, and
@@ -1432,6 +1436,7 @@ void rdCache_DrawRenderList()
 #endif
 
         std3D_DrawRenderList();
+        K1Prof_Pop();
     }
 }
 

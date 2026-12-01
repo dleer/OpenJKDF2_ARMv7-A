@@ -1,4 +1,5 @@
 #include "Window.h"
+#include "Platform/k1Prof.h" // Added: K1 CPU profiler
 
 #include "Win95/stdGdi.h"
 #include "Platform/std3D.h"
@@ -384,9 +385,12 @@ SDL_Window* displayWindow = NULL;
 static void Window_K1_TimedSwap(void)
 {
     std3D_K1_BeforeSwap();
+    K1Prof_Push(K1P_SWAP);
     uint64_t t0 = SDL_GetTicksNS();
     SDL_GL_SwapWindow(displayWindow);
     std3D_K1_NoteSwapWait(SDL_GetTicksNS() - t0);
+    K1Prof_Pop();
+    K1Prof_FrameEnd();
 }
 
 SDL_Event event;
@@ -811,6 +815,7 @@ void Window_SdlUpdate()
     if (Window_bInSdlUpdate)
         return;
     Window_bInSdlUpdate = 1;
+    K1Prof_Push(K1P_EVENTS);
 
     uint16_t left, right;
     uint32_t pos, msgl, msgr;
@@ -1397,6 +1402,7 @@ void Window_SdlUpdate()
     last_jkQuakeConsole_bOpen = jkQuakeConsole_bOpen;
 #endif
 
+    K1Prof_Pop();
     Window_bInSdlUpdate = 0; // release the reentrancy guard
 }
 

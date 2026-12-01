@@ -1,4 +1,5 @@
 #include "jkGame.h"
+#include "Platform/k1Prof.h" // Added: K1 CPU profiler
 
 #include "General/stdPalEffects.h"
 #include "Main/sithMain.h"
@@ -150,6 +151,7 @@ int jkGame_Update()
     static int jkGame_Update_End = 0;
 
     jkGame_Update_Start = stdPlatform_GetTimeMsec();
+    K1Prof_Push(K1P_PREP);
 
     // HACK HACK HACK: Adjust nearPlane depending on if we're using the scope/camera views
 #if defined(SDL2_RENDER) || defined(TARGET_RETRO_HOMEBREW)
@@ -198,6 +200,7 @@ int jkGame_Update()
 #endif
     rdAdvanceFrame();
     jkGame_Update_AdvanceFrame = stdPlatform_GetTimeMsec();
+    K1Prof_Pop();
 #ifdef RDRASTER_SOFTWARE_RENDERER
     // Added: render the world 3D through the software (CPU) rasterizer when the r_softwareRenderer
     // cvar is on. Acceleration is set to 0 so rdCache_Flush takes its software branch; the world +
@@ -256,7 +259,9 @@ int jkGame_Update()
     if ( Video_modeStruct.b3DAccel )
 #endif
     {
+        K1Prof_Push(K1P_WORLD);
         sithDrawScene();
+        K1Prof_Pop();
     }
 #if !defined(SDL2_RENDER) && !defined(TARGET_RETRO_HOMEBREW)
     else
@@ -269,6 +274,7 @@ int jkGame_Update()
     }
 #endif
     jkGame_Update_UpdateCamera = stdPlatform_GetTimeMsec();
+    K1Prof_Push(K1P_POV);
 #ifdef RDRASTER_SOFTWARE_RENDERER
     // Added: keep acceleration off + the surface locked across DrawPov so the first-person weapon
     // renders through the software path into the menu buffer, exactly as the original did (JK ran
@@ -293,6 +299,7 @@ int jkGame_Update()
     jkPlayer_DrawPov();
 #endif
     jkGame_Update_DrawPov = stdPlatform_GetTimeMsec();
+    K1Prof_Pop();
 
 #if 1
     //if (Main_bMotsCompat)
@@ -350,6 +357,7 @@ int jkGame_Update()
     }
 #endif
 
+    K1Prof_Push(K1P_HUD);
 #if defined(SDL2_RENDER)
     tVBuffer* pOverlayBuffer = Video_pCanvasOverlayMap->pVBuffer;
     stdDisplay_VBufferLock(pOverlayBuffer);
@@ -401,6 +409,7 @@ int jkGame_Update()
     // scopes the overlay to gameplay -- jkGame_Update only runs while the world
     // is being drawn, so the menus never see it.
     jkTouchControls_Render();
+    K1Prof_Pop();
 
 #ifdef RDRASTER_SOFTWARE_RENDERER
     // Software renderer: fold the 2D overlays (HUD + map) into the world buffer so the whole frame is
@@ -408,8 +417,10 @@ int jkGame_Update()
     Video_swCompositeOverlaysIntoWorld();
 #endif
 #if defined(SDL2_RENDER) || defined(TARGET_RETRO_HOMEBREW)
+    K1Prof_Push(K1P_PRESENT);
     std3D_DrawMenu();
     rdFinishFrame();
+    K1Prof_Pop();
 #endif
 
 #ifdef RDRASTER_SOFTWARE_RENDERER

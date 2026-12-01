@@ -1,4 +1,5 @@
 #include "sithRender.h"
+#include "Platform/k1Prof.h" // Added: K1 CPU profiler
 
 #include <math.h>
 #include <float.h>
@@ -480,6 +481,7 @@ void sithRender_Draw()
     }
 
 #else
+    K1Prof_Push(K1P_VIS);
     // Added: noclip
     if (!sithPlayer_bNoClippingRend) {
         //sithRender_BuildVisibleSectorList(sithCamera_g_pCurCamera->sector, rdCamera_g_pCurCamera->pClipFrustum, 0.0, 0);
@@ -532,6 +534,10 @@ void sithRender_Draw()
     int testLights = stdPlatform_GetTimeMsec();
 #endif
     // TWL: 0ms
+#ifndef TARGET_TWL
+    K1Prof_Pop();
+#endif
+    K1Prof_Push(K1P_LIGHTS);
     sithRender_BuildVisibleSectorsThingList();
     
     if ( (sithRender_renderflags & 2) != 0 )
@@ -592,7 +598,10 @@ void sithRender_Draw()
 #endif
 
     // TWL: 16ms
+    K1Prof_Pop();
+    K1Prof_Push(K1P_SECTORS);
     sithRender_RenderSectors();
+    K1Prof_Pop();
 
 #ifdef TARGET_TWL
     int testLevelGeoEnd = stdPlatform_GetTimeMsec();
@@ -602,7 +611,11 @@ void sithRender_Draw()
 
     // TWL: 10-20ms
     if ( sithRender_numThingSectors )
+    {
+        K1Prof_Push(K1P_THINGS);
         sithRender_RenderThings();
+        K1Prof_Pop();
+    }
 
 #ifdef TARGET_TWL
     int testThingsEnd = stdPlatform_GetTimeMsec();

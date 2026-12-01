@@ -30,6 +30,8 @@ Launch the app once first so Android creates the `files/` folder.
 - *10-bit scene color*: stores the scene as RGB10_A2 (still 32 bits per pixel) to reduce banding when gamma is raised. Translucent surfaces look slightly brighter in this mode, because the scene's alpha can't be kept at 2 bits.
 - *Dither final image*: adds a fine ordered dither after gamma. Needs single-pass combine.
 - *Show GPU timings*: shows the GPU time of the scene and post-processing passes, plus frame time, on screen and in `adb logcat` (tag `OpenJKDF2`).
+  It also turns on a built-in CPU profiler: three more lines (`CPU logic`, `CPU 3D`, `CPU hud`) break each frame into game logic (sound, AI, physics, COG scripts), 3D work (visibility, lights, level geometry, things, render-list submission), first-person weapon, HUD, composite, presentation, input events and buffer swap. Values are milliseconds per frame, averaged over one second; the log lines start with `k1prof:`.
+- *Profiling kit*: each CI run also uploads `OpenJKDF2-armeabi-v7a-arm-profiling-kit`, containing the NDK's `simpleperf` and `profile_k1.sh`, for function-level CPU profiles on a rooted tablet.
 
 **Fork-specific changes**, compared to upstream:
 - 32-bit ARMv7 / API 24 toolchain and build (`build_android_armv7.sh`), and CI that builds, verifies and signs the APK. Upstream's CI for other platforms was removed.

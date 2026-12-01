@@ -1,4 +1,5 @@
 #include "sithMain.h"
+#include "Platform/k1Prof.h" // Added: K1 CPU profiler
 
 #include "Main/jkGame.h"
 #include "Main/Main.h"
@@ -360,25 +361,25 @@ int sithUpdate()
             for (int i = 0; i < wholeFramesToApply; i++)
             {
                 sithTime_g_frameTime = sithMain_PhysStepMsec();
-                sithSoundMixer_Update(sithTime_g_frameTimeFlex);
-                sithEvent_Process();
+                K1Prof_Push(K1P_SOUND); sithSoundMixer_Update(sithTime_g_frameTimeFlex); K1Prof_Pop();
+                K1Prof_Push(K1P_COG); sithEvent_Process(); K1Prof_Pop();
 
                 if ( sithMessage_g_inputstream )
                     sithMessage_ProcessMessages();
 
                 if ( (g_debugmodeFlags & DEBUGFLAG_NO_AIEVENTS) == 0  && (!sithNet_isMulti || sithNet_isMulti && sithNet_isServer))
-                    sithAI_Process();
+                    { K1Prof_Push(K1P_AI); sithAI_Process(); K1Prof_Pop(); }
 
-                sithSurface_Tick(sithTime_g_frameTimeFlex);
+                K1Prof_Push(K1P_PHYS); sithSurface_Tick(sithTime_g_frameTimeFlex); K1Prof_Pop();
                 // TODO
                 //if (g_sithMode != 2 )
                 //{
                 //    sithControl_Update(sithTime_g_frameTimeFlex, sithTime_g_frameTime);
                 //}
-                sithThing_Update(sithTime_g_frameTimeFlex, sithTime_g_frameTime);
-                sithThing_MotsTick(0x1F, 0, 0);
+                K1Prof_Push(K1P_PHYS); sithThing_Update(sithTime_g_frameTimeFlex, sithTime_g_frameTime); K1Prof_Pop();
+                K1Prof_Push(K1P_PHYS); sithThing_MotsTick(0x1F, 0, 0); K1Prof_Pop();
 
-                sithCog_ProcessCogs();
+                K1Prof_Push(K1P_COG); sithCog_ProcessCogs(); K1Prof_Pop();
 
                 // COG scripts will sleep for periods of time based on sithTime_g_msecGameTime,
                 // so we have to emulate the current time as well
@@ -395,16 +396,16 @@ int sithUpdate()
         else
 #endif
         {
-            sithSoundMixer_Update(sithTime_g_frameTimeFlex);
-            sithEvent_Process();
+            K1Prof_Push(K1P_SOUND); sithSoundMixer_Update(sithTime_g_frameTimeFlex); K1Prof_Pop();
+            K1Prof_Push(K1P_COG); sithEvent_Process(); K1Prof_Pop();
 
             if ( sithMessage_g_inputstream )
                 sithMessage_ProcessMessages();
 
             if ( (g_debugmodeFlags & DEBUGFLAG_NO_AIEVENTS) == 0 && (!sithNet_isMulti || sithNet_isMulti && sithNet_isServer))
-                sithAI_Process();
+                { K1Prof_Push(K1P_AI); sithAI_Process(); K1Prof_Pop(); }
         
-            sithSurface_Tick(sithTime_g_frameTimeFlex);
+            K1Prof_Push(K1P_PHYS); sithSurface_Tick(sithTime_g_frameTimeFlex); K1Prof_Pop();
             if ( g_sithMode != 2 )
             {
 #ifdef FIXED_TIMESTEP_PHYS
@@ -417,10 +418,10 @@ int sithUpdate()
 #endif
             }
 
-            sithThing_Update(sithTime_g_frameTimeFlex, sithTime_g_frameTime);
-            sithThing_MotsTick(0x1F, 0, 0);
+            K1Prof_Push(K1P_PHYS); sithThing_Update(sithTime_g_frameTimeFlex, sithTime_g_frameTime); K1Prof_Pop();
+            K1Prof_Push(K1P_PHYS); sithThing_MotsTick(0x1F, 0, 0); K1Prof_Pop();
 
-            sithCog_ProcessCogs();
+            K1Prof_Push(K1P_COG); sithCog_ProcessCogs(); K1Prof_Pop();
         }
 
         //sithAI_AIList();

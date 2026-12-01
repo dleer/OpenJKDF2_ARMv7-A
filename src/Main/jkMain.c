@@ -1,4 +1,5 @@
 #include "jkMain.h"
+#include "Platform/k1Prof.h" // Added: K1 CPU profiler
 
 #include "../jk.h"
 #include "Engine/rdroid.h"
@@ -368,7 +369,10 @@ void jkMain_EscapeMenuTick(int a2)
     if (v1 > jkMain_lastTickMs + TICKRATE_MS)
     {
         jkMain_lastTickMs = v1;
-        if (sithUpdate()) return;
+        K1Prof_Push(K1P_LOGIC);
+        int bSubmode = sithUpdate();
+        K1Prof_Pop();
+        if (bSubmode) return;
     }
     
     if ( g_sithMode == 5 )
@@ -751,7 +755,10 @@ void jkMain_GameplayTick(int a2)
     if (v1 > jkMain_lastTickMs + TICKRATE_MS)
     {
         jkMain_lastTickMs = v1;
-        if (sithUpdate()) return;
+        K1Prof_Push(K1P_LOGIC);
+        int bSubmode = sithUpdate();
+        K1Prof_Pop();
+        if (bSubmode) return;
     }
     
     if ( g_sithMode == 5 )

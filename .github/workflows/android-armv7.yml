@@ -6,6 +6,7 @@ on:
       - master
       - k1-render-build1
       - k1-render-build2
+      - k1-render-build2b
     tags:
       - 'v*'        # pushing a tag like v1.0.0 publishes a GitHub Release
   pull_request:
@@ -102,6 +103,9 @@ jobs:
             echo "::error::libmain.so has no hardware-divide or fused multiply-add instructions: A15-generation flags were not applied"
             exit 1
           fi
+          # Function names available to simpleperf (dynamic + static symbol tables)
+          NM="${{ steps.ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          echo "libmain.so symbols: dynamic=$("$NM" -D --defined-only apk_check/lib/armeabi-v7a/libmain.so | wc -l) static=$("$NM" --defined-only apk_check/lib/armeabi-v7a/libmain.so 2>/dev/null | wc -l)"
           # Fail if any 64-bit-only or API>=26-only library slipped in
           ! unzip -l "$APK" | grep -q "lib/arm64-v8a/"
           ! "$READELF" -d apk_check/lib/armeabi-v7a/*.so | grep -q "libnativewindow.so"
@@ -111,6 +115,20 @@ jobs:
         with:
           name: OpenJKDF2-armeabi-v7a-${{ matrix.arm_mode }}-apk
           path: android-OpenJKDF2-armeabi-v7a.apk
+
+      - name: Collect profiling kit (simpleperf)
+        run: |
+          mkdir -p profiling
+          cp "${{ steps.ndk.outputs.ndk-path }}/simpleperf/bin/android/arm/simpleperf" profiling/
+          cp packaging/android-profiling/profile_k1.sh packaging/android-profiling/README.txt profiling/
+          chmod +x profiling/simpleperf profiling/profile_k1.sh
+          file profiling/simpleperf
+
+      - name: Upload profiling kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenJKDF2-armeabi-v7a-${{ matrix.arm_mode }}-profiling-kit
+          path: profiling/
 
       - name: Publish GitHub Release (tag pushes only)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.arm_mode == 'arm'
