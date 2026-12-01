@@ -260,6 +260,12 @@ vec4 bilinear_paletted_light(float index)
 
 void main(void)
 {
+#ifdef K1_ES32
+    // Added (K1): the shader writes gl_SampleMask (alpha to coverage below); any
+    // invocation that doesn't write it gets an undefined mask, which the K1 treats
+    // as "no samples" under MSAA. Start from all samples covered.
+    gl_SampleMask[0] = -1;
+#endif
     float originalZ = gl_FragCoord.z / gl_FragCoord.w;
     vec3 adjusted_coords = vec3(f_coord.x/iResolution.x, f_coord.y/iResolution.y, originalZ);
     vec3 adjusted_coords_norms = vec3(gl_FragCoord.x/iResolution.x, gl_FragCoord.y/iResolution.y, 1.0/gl_FragCoord.z);
