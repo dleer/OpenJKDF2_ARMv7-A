@@ -30,11 +30,12 @@ Launch the app once first so Android creates the `files/` folder.
 - *10-bit scene color*: stores the scene as RGB10_A2 (still 32 bits per pixel) to reduce banding when gamma is raised. Translucent surfaces look slightly brighter in this mode, because the scene's alpha can't be kept at 2 bits.
 - *Dither final image*: adds a fine ordered dither after gamma. Needs single-pass combine.
 - *Show GPU timings*: shows the GPU time of the scene and post-processing passes, plus frame time, on screen and in `adb logcat` (tag `OpenJKDF2`).
-  It also turns on a built-in CPU profiler: three more lines (`CPU logic`, `CPU 3D`, `CPU hud`) break each frame into game logic (sound, AI, physics, COG scripts), 3D work (visibility, lights, level geometry, things, render-list submission), first-person weapon, HUD, composite, presentation, input events and buffer swap. Values are milliseconds per frame, averaged over one second; the log lines start with `k1prof:`.
-- *8-bit glow buffer*: with bloom off, stores the glow buffer at 8 bits per channel.
+  It also turns on a built-in CPU profiler: three more lines (`CPU logic`, `CPU 3D`, `CPU hud`) break each frame into game logic (sound, AI, physics, COG scripts), 3D work (visibility, lights, level geometry, things, render-list submission), first-person weapon, HUD, composite, presentation (with the HUD texture upload `up` and GPU-drawn HUD `ui` shown separately), input events and buffer swap. Values are milliseconds per frame, averaged over one second; the log lines start with `k1prof:`.
+- *8-bit glow buffer*: with bloom off, stores the glow buffer at 8 bits per channel. Used automatically while MSAA is on (and bloom off).
 - *MSAA alpha to coverage*: with MSAA on, also smooths the edges of see-through textures (grates, fences, railings).
 - *Anisotropic filtering* (Off / 2x / 4x / 8x / 16x): keeps textures sharp at steep angles. Needs *Texture filtering* (Display page) on.
 - *Anti-aliasing (MSAA)* (Off / 2x / 4x): smooths polygon edges. Can't run together with SSAO: turning MSAA on turns SSAO off, and turning SSAO on turns MSAA off.
+- *Skip GL error checking*: asks the driver for a `KHR_no_error` context, which skips per-call error checks (less CPU per draw call). Applies immediately (the GL context is recreated) and is saved for all players. The log says `GL error checking off (KHR_no_error)` when the driver accepted it.
 
   With *Texture filtering* on, the world's 256-color textures are converted to true color once when they load, with mipmaps, instead of looking up the palette for every pixel. It looks the same up close and shimmers less in the distance.
 - *Profiling kit*: each CI run also uploads `OpenJKDF2-armeabi-v7a-arm-profiling-kit`, containing the NDK's `simpleperf` with one-click installer and profiling scripts (Windows `.bat`, Mac/Linux `.sh`, or run on the tablet itself) for function-level CPU profiles on a rooted tablet.
@@ -43,7 +44,9 @@ Launch the app once first so Android creates the `files/` folder.
 - 32-bit ARMv7 / API 24 toolchain and build (`build_android_armv7.sh`), and CI that builds, verifies and signs the APK. Upstream's CI for other platforms was removed.
 - Fixes for 32-bit ARM: unaligned save/network packet access (crashed on the first autosave), a 32-bit timer overflow after ~35 min of device uptime, and an angle-table bounds check.
 - Android 7 compatibility: no `libnativewindow` dependency; audio falls back from AAudio to OpenSL ES (music was silent on Android 7).
-- OpenGL ES 3.2 context with driver capability logging and debug output.
+- OpenGL ES 3.2 context with driver capability logging. GL debug output is off by default because it costs CPU time on every call; set the global setting `Window_bGlDebug` to 1 to turn it on.
+- Shaders compile as GLSL ES 3.20 / 3.10 / 3.00 to match the context (CI validates all three).
+- Rendering performance work for the Tegra K1: textures converted to true color at load, the HUD layer cleared and uploaded only where it has content, the automap layer skipped when hidden, a faster buffer-fill routine, and the built-in CPU/GPU profiler.
 - Shield Controller support: SDL's HIDAPI Shield driver is disabled on Android (it claimed the controller over USB and detached it from Android's input system); real gamepads always take the first joystick slot; a physical pad overrides a profile's "disable joystick" setting on touch devices.
 
 ## About OpenJKDF2
