@@ -24,6 +24,7 @@
 #include "SDL2_helper.h"
 #include "General/stdString.h"
 #include "Main/jkDev.h"
+#include "Gameplay/sithOverlayMap.h" // Added: automap visibility
 #include "Platform/k1Prof.h" // Added: K1 CPU profiler
 
 #ifdef WIN32
@@ -2152,6 +2153,9 @@ void std3D_DrawMenu()
     glBindTexture(GL_TEXTURE_2D, blank_tex);
     
     glActiveTexture(GL_TEXTURE0 + 0);
+    // Added (K1 port): upload into the next texture of a small ring, so the
+    // driver never has to wait for the GPU to finish reading last frame's copy.
+    Video_menuTexId = stdDisplay_NextMenuTexture();
     glBindTexture(GL_TEXTURE_2D, Video_menuTexId);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Video_menuBuffer.format.width, Video_menuBuffer.format.height, GL_RED, GL_UNSIGNED_BYTE, Video_menuBuffer.sdlSurface->pixels);
 
@@ -2487,6 +2491,13 @@ void std3D_DrawMapOverlay()
     float menu_h = (double)Window_ySize;
 
     if (!jkGame_isDDraw)
+    {
+        return;
+    }
+
+    // Added (K1 port): nothing is drawn into the overlay buffer unless the
+    // automap is up; skip its 1:1 full-screen upload and draw otherwise.
+    if (!sithOverlayMap_bMapVisible)
     {
         return;
     }

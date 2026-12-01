@@ -23,6 +23,7 @@ uint8_t* stdDisplay_GetPalette()
 #else
 #include "SDL2_helper.h"
 #include <assert.h>
+#include <string.h>
 
 // SDL3: indexed surfaces have no palette by default, and CreateSurfacePalette()
 // replaces any existing palette rather than being idempotent -- reuse the
@@ -36,6 +37,18 @@ static SDL_Palette* stdDisplay_GetOrCreateSurfacePalette(SDL_Surface* surface)
 }
 
 uint32_t Video_menuTexId = 0;
+// Added (K1 port): ring of menu/HUD textures, uploaded round-robin each frame
+#define STDDISPLAY_MENU_TEX_RING 3
+static uint32_t stdDisplay_aMenuTexRing[STDDISPLAY_MENU_TEX_RING];
+static int stdDisplay_menuTexRingIdx = 0;
+
+uint32_t stdDisplay_NextMenuTexture(void)
+{
+    if (!stdDisplay_aMenuTexRing[0])
+        return Video_menuTexId;
+    stdDisplay_menuTexRingIdx = (stdDisplay_menuTexRingIdx + 1) % STDDISPLAY_MENU_TEX_RING;
+    return stdDisplay_aMenuTexRing[stdDisplay_menuTexRingIdx];
+}
 uint32_t Video_overlayTexId = 0;
 rdColor24 stdDisplay_masterPalette[256];
 int Video_bModeSet = 0;
@@ -109,7 +122,9 @@ int stdDisplay_SetMode(unsigned int modeIdx, const void *palette, int paged)
 
     if (Video_bModeSet)
     {
-        glDeleteTextures(1, &Video_menuTexId);
+        glDeleteTextures(STDDISPLAY_MENU_TEX_RING, stdDisplay_aMenuTexRing);
+        memset(stdDisplay_aMenuTexRing, 0, sizeof(stdDisplay_aMenuTexRing));
+        Video_menuTexId = 0;
         glDeleteTextures(1, &Video_overlayTexId);
         if (Video_otherBuf.sdlSurface)
             SDL_DestroySurface(Video_otherBuf.sdlSurface);
@@ -171,12 +186,19 @@ int stdDisplay_SetMode(unsigned int modeIdx, const void *palette, int paged)
     Video_otherBuf.format.format.bpp = 8;
     Video_overlayMapBuffer.format.format.bpp = 8;
     
-    glGenTextures(1, &Video_menuTexId);
-    glBindTexture(GL_TEXTURE_2D, Video_menuTexId);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glGenTextures(STDDISPLAY_MENU_TEX_RING, stdDisplay_aMenuTexRing);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, newW, newH, 0, GL_RED, GL_UNSIGNED_BYTE, Video_menuBuffer.sdlSurface->pixels);
+    for (int i = 0; i < STDDISPLAY_MENU_TEX_RING; i++)
+    {
+        glBindTexture(GL_TEXTURE_2D, stdDisplay_aMenuTexRing[i]);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        // Immutable storage: lets the driver skip per-upload validation/reallocation.
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_R8, newW, newH);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, newW, newH, GL_RED, GL_UNSIGNED_BYTE, Video_menuBuffer.sdlSurface->pixels);
+    }
+    stdDisplay_menuTexRingIdx = 0;
+    Video_menuTexId = stdDisplay_aMenuTexRing[0];
     
     glGenTextures(1, &Video_overlayTexId);
     glBindTexture(GL_TEXTURE_2D, Video_overlayTexId);
@@ -440,19 +462,28 @@ int stdDisplay_VBufferFill(tVBuffer *vbuf, int fillColor, rdRect *rect)
     
     //printf("%x; %u %u %u %u\n", fillColor, rect->x, rect->y, rect->width, rect->height);
     
+    // Fixed (K1 port): the original loop walked the buffer column by column, one byte
+    // per cache line, which took several ms per full-screen fill on the Tegra K1.
+    // Fill row by row with memset instead, clipped to the buffer.
+    (void)dstRect;
     uint8_t* dstPixels = (uint8_t*)vbuf->sdlSurface->pixels;
-    uint32_t dstStride = vbuf->format.rowSize;
-    uint32_t max_idx = dstStride * vbuf->format.height;
-    for (int i = 0; i < rect->width; i++)
+    int32_t dstStride = (int32_t)vbuf->format.rowSize;
+    int32_t x0 = rect->x, y0 = rect->y;
+    int32_t x1 = rect->x + rect->width, y1 = rect->y + rect->height;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > dstStride) x1 = dstStride;
+    if (y1 > (int32_t)vbuf->format.height) y1 = (int32_t)vbuf->format.height;
+    if (x1 <= x0 || y1 <= y0)
+        return 1;
+    if (x0 == 0 && x1 == dstStride)
     {
-        for (int j = 0; j < rect->height; j++)
-        {
-            uint32_t idx = (i + dstRect.x) + ((j + dstRect.y)*dstStride);
-            if (idx > max_idx)
-                continue;
-            
-            dstPixels[idx] = fillColor;
-        }
+        memset(dstPixels + (size_t)y0 * dstStride, (uint8_t)fillColor, (size_t)(y1 - y0) * dstStride);
+    }
+    else
+    {
+        for (int32_t y = y0; y < y1; y++)
+            memset(dstPixels + (size_t)y * dstStride + x0, (uint8_t)fillColor, (size_t)(x1 - x0));
     }
     
     //SDL_FillRect(vbuf, &dstRect, fillColor); //TODO error check

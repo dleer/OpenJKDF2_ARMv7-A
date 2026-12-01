@@ -1,4 +1,5 @@
 #include "jkGame.h"
+#include "Gameplay/sithOverlayMap.h" // Added: automap visibility
 #include "Platform/k1Prof.h" // Added: K1 CPU profiler
 
 #include "General/stdPalEffects.h"
@@ -359,10 +360,15 @@ int jkGame_Update()
 
     K1Prof_Push(K1P_HUD);
 #if defined(SDL2_RENDER)
-    tVBuffer* pOverlayBuffer = Video_pCanvasOverlayMap->pVBuffer;
-    stdDisplay_VBufferLock(pOverlayBuffer);
-    stdDisplay_VBufferFill(pOverlayBuffer, Video_fillColor, 0);
-    stdDisplay_VBufferUnlock(pOverlayBuffer);
+    // Added (K1 port): the overlay buffer holds only the automap; skip the
+    // full-screen clear while the map is hidden (std3D skips drawing it too).
+    if (sithOverlayMap_bMapVisible)
+    {
+        tVBuffer* pOverlayBuffer = Video_pCanvasOverlayMap->pVBuffer;
+        stdDisplay_VBufferLock(pOverlayBuffer);
+        stdDisplay_VBufferFill(pOverlayBuffer, Video_fillColor, 0);
+        stdDisplay_VBufferUnlock(pOverlayBuffer);
+    }
 #endif
 
     // MOTS added: scope/security cam overlays
