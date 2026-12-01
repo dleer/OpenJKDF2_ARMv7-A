@@ -338,18 +338,33 @@ void stdControl_InitSdlJoysticks()
     int numJoysticks = 0;
     SDL_JoystickID* aJoystickIds = SDL_GetJoysticks(&numJoysticks);
     stdPlatform_Printf ("SDL has %u joysticks.\n", numJoysticks);
-    for (int i = 0; i < numJoysticks; i++) {
+    // Added: assign slots compactly, recognised gamepads first. Previously the
+    // slot was the device's index in SDL's list, so any non-gamepad input device
+    // enumerated ahead of the pad (or a skipped one) pushed it to JOY2+, where
+    // none of the default bindings (all on JOY1) apply -- e.g. the NVIDIA
+    // Shield Controller on the Shield Tablet.
+    int i = 0;
+    for (int pass = 0; pass < 2; pass++)
+    for (int devIdx = 0; devIdx < numJoysticks; devIdx++) {
         if (i >= JK_NUM_JOYSTICKS) break;
 
-        SDL_JoystickID joyId = aJoystickIds[i];
+        SDL_JoystickID joyId = aJoystickIds[devIdx];
         int bIsController = SDL_IsGamepad(joyId);
+        if (bIsController != (pass == 0)) continue;
+
+        const char* pJoyName = SDL_GetJoystickNameForID(joyId);
+        if (!pJoyName) pJoyName = "";
+        if (!strcmp(pJoyName, "Android Accelerometer")) {
+            continue;
+        }
+
         int numAxes = 0;
         int numButtons = 0;
         int numHats = 0;
 
         if (bIsController) {
             pGamepads[i] = SDL_OpenGamepad(joyId);
-            if (!pGamepads[i]) break;
+            if (!pGamepads[i]) continue;
 
             numAxes = 6;
             numButtons = 16;
@@ -359,7 +374,7 @@ void stdControl_InitSdlJoysticks()
         }
         else {
             pJoysticks[i] = SDL_OpenJoystick(joyId);
-            if (!pJoysticks[i]) break;
+            if (!pJoysticks[i]) continue;
 
             numAxes = SDL_GetNumJoystickAxes(pJoysticks[i]);
             numButtons = SDL_GetNumJoystickButtons(pJoysticks[i]);
@@ -381,11 +396,8 @@ void stdControl_InitSdlJoysticks()
         //    quirks |= QUIRK_NINTENDO_TRIGGER_AXIS_TO_BUTTON;
         //}
 
-        if (!strcmp(SDL_GetJoystickNameForID(joyId), "Odin Controller") && !bIsController) {
+        if (!strcmp(pJoyName, "Odin Controller") && !bIsController) {
             quirks |= QUIRK_ODIN_CONTROLLLER;
-        }
-        else if (!strcmp(SDL_GetJoystickNameForID(joyId), "Android Accelerometer")) {
-            continue;
         }
 
         if (quirks & (QUIRK_NINTENDO_TRIGGER_AXIS_TO_BUTTON | QUIRK_ODIN_CONTROLLLER)) {
@@ -404,6 +416,7 @@ void stdControl_InitSdlJoysticks()
         for (int j = 0; j < numAxes; j++) {
             stdControl_RegisterAxis((JK_JOYSTICK_AXIS_STRIDE*i) + AXIS_JOY1_X + j, -0x7FFF, 0x7FFF, 0.2);
         }
+        i++;
     }
     SDL_free(aJoystickIds);
 

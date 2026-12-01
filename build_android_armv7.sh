@@ -25,7 +25,7 @@ ROOT_DIR=$(pwd)
 mkdir -p build_android_armv7 && cd build_android_armv7
 OPENJKDF2_BUILD_DIR=$(pwd)
 
-cmake .. -DCMAKE_BUILD_TYPE=Release --toolchain "$ROOT_DIR/cmake_modules/toolchain_android_armv7.cmake"
+cmake .. -DCMAKE_BUILD_TYPE=Release -DPLAT_ANDROID_ARMV7=ON --toolchain "$ROOT_DIR/cmake_modules/toolchain_android_armv7.cmake"
 make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)" openjkdf2-armv7a
 
 cd "$ROOT_DIR/packaging/android-project"
