@@ -2683,9 +2683,9 @@ void std3D_DrawMapOverlay()
         return;
     }
 
-    // Added (K1 port): nothing is drawn into the overlay buffer unless the
-    // automap is up; skip its 1:1 full-screen upload and draw otherwise.
-    if (!sithOverlayMap_bMapVisible)
+    // Added (K1 port): the overlay buffer only holds the automap and target
+    // circles; skip its 1:1 full-screen upload and draw while it is empty.
+    if (!sithOverlayMap_bMapVisible && !Video_bOverlayHasContent)
     {
         return;
     }

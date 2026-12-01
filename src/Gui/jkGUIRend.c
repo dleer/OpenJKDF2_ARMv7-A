@@ -22,6 +22,8 @@
 
 #include <math.h>
 
+// Added (K1): text box the player tapped / pressed A on; only it shows the on-screen keyboard
+static jkGuiElement* jkGuiRend_pKeyboardTextbox = NULL;
 static char *jkGuiRend_LoadedSounds[4] = {0};
 static uint8_t jkGuiRend_palette[0x300] = {0};
 static WindowDrawHandler_t jkGuiRend_idk2 = 0;
@@ -1918,6 +1920,9 @@ int jkGuiRend_WindowHandler(HWND hWnd, UINT a2, WPARAM wParam, LPARAM lParam, LR
     {
         case WM_LBUTTONDOWN:
         {
+            // Added (K1): a tap/click on a text box is what asks for the keyboard
+            if (jkGuiRend_activeMenu->lastMouseOverClickable && jkGuiRend_activeMenu->lastMouseOverClickable->type == ELEMENT_TEXTBOX)
+                jkGuiRend_pKeyboardTextbox = jkGuiRend_activeMenu->lastMouseOverClickable;
             jkGuiRend_activeMenu->lastMouseDownClickable = jkGuiRend_activeMenu->lastMouseOverClickable;
             jkGuiRend_RenderFocused(jkGuiRend_activeMenu, jkGuiRend_activeMenu->lastMouseOverClickable);
             if ( jkGuiRend_activeMenu->lastMouseDownClickable )
@@ -3118,6 +3123,23 @@ LABEL_22:
     }
 }
 
+// Added (K1): move a slider one step with the d-pad / stick
+static int jkGuiRend_K1_AdjustSlider(jkGuiMenu* pMenu, int dir)
+{
+    jkGuiElement* pSlider = pMenu ? pMenu->lastMouseOverClickable : NULL;
+    if (!pSlider || pSlider->type != ELEMENT_SLIDER || !pSlider->bIsVisible)
+        return 0;
+    int maxVal = pSlider->extraInt;
+    int v = pSlider->selectedTextEntry + dir;
+    if (v < 0) v = 0;
+    if (v > maxVal) v = maxVal;
+    if (v != pSlider->selectedTextEntry) {
+        pSlider->selectedTextEntry = v;
+        jkGuiRend_UpdateAndDrawClickable(pSlider, pMenu, 1);
+    }
+    return 1; // on a slider, left/right adjust it instead of moving focus
+}
+
 // Added: controller support
 // TODO: QOL ifdef?
 static jkGuiMenu* jkGuiRend_lastActiveMenu = NULL;
@@ -3160,13 +3182,30 @@ void jkGuiRend_UpdateController()
     int hUp    = (stdControl_ReadKey(KEY_JOY1_HUP,    &val) && val);
     int hDown  = (stdControl_ReadKey(KEY_JOY1_HDOWN,  &val) && val);
 
-    if ((hLeft && !lastHLeft)
-        || (joyXLeft < -0.5 && lastJoyXLeft >= -0.5)) {
-        jkGuiRend_FocusElementDir(jkGuiRend_activeMenu, FOCUS_LEFT);
+    // Added (K1): on a slider, left/right change its value (repeating while held)
+    static uint32_t sliderRepeatAtMs = 0;
+    int heldLeft = hLeft || joyXLeft < -0.5;
+    int heldRight = hRight || joyXRight > 0.5;
+    int pressLeft = (hLeft && !lastHLeft) || (joyXLeft < -0.5 && lastJoyXLeft >= -0.5);
+    int pressRight = (hRight && !lastHRight) || (joyXRight > 0.5 && lastJoyXRight <= 0.5);
+    uint32_t nowMs = stdPlatform_GetTimeMsec();
+    int repeat = 0;
+    if ((heldLeft || heldRight) && !pressLeft && !pressRight && sliderRepeatAtMs && nowMs >= sliderRepeatAtMs) {
+        repeat = 1;
+        sliderRepeatAtMs = nowMs + 60;
     }
-    else if ((hRight && !lastHRight)
-            || (joyXRight > 0.5 && lastJoyXRight <= 0.5)) {
-        jkGuiRend_FocusElementDir(jkGuiRend_activeMenu, FOCUS_RIGHT);
+    if (pressLeft || pressRight)
+        sliderRepeatAtMs = nowMs + 400;
+    if (!heldLeft && !heldRight)
+        sliderRepeatAtMs = 0;
+
+    if (pressLeft || (repeat && heldLeft)) {
+        if (!jkGuiRend_K1_AdjustSlider(jkGuiRend_activeMenu, -1) && pressLeft)
+            jkGuiRend_FocusElementDir(jkGuiRend_activeMenu, FOCUS_LEFT);
+    }
+    else if (pressRight || (repeat && heldRight)) {
+        if (!jkGuiRend_K1_AdjustSlider(jkGuiRend_activeMenu, 1) && pressRight)
+            jkGuiRend_FocusElementDir(jkGuiRend_activeMenu, FOCUS_RIGHT);
     }
     if ((hUp && !lastHUp)
         || (joyYUp < -0.5 && lastJoyYUp >= -0.5)) {
@@ -3188,6 +3227,17 @@ void jkGuiRend_UpdateController()
 
     extern jkGuiMenu jkGuiSaveLoad_menu;
     extern jkGuiMenu jkGuiDialog_OkCancel_menu;
+
+    // Added (K1): A on a focused text box asks for the keyboard; nothing else happens
+    if (!lastB1 && valB1 && jkGuiRend_activeMenu->focusedElement
+        && jkGuiRend_activeMenu->focusedElement->type == ELEMENT_TEXTBOX
+        && jkGuiRend_pKeyboardTextbox != jkGuiRend_activeMenu->focusedElement
+        && (jkGuiRend_activeMenu->lastMouseOverClickable == NULL
+            || jkGuiRend_activeMenu->lastMouseOverClickable == jkGuiRend_activeMenu->focusedElement)) {
+        jkGuiRend_pKeyboardTextbox = jkGuiRend_activeMenu->focusedElement;
+        lastB1 = valB1;
+        valB1 = 0; // consumed
+    }
 
     if (!lastB1 && valB1) {
         jkGuiRend_B1Menu = jkGuiRend_activeMenu;
@@ -3225,7 +3275,11 @@ void jkGuiRend_UpdateController()
     }
     lastB1 = valB1;
 
-    if (stdControl_ReadKey(KEY_JOY1_B2, &val) && val) {
+    if (stdControl_ReadKey(KEY_JOY1_B2, &val) && val && jkGuiRend_pKeyboardTextbox) {
+        // Added (K1): B closes the on-screen keyboard first
+        jkGuiRend_pKeyboardTextbox = NULL;
+    }
+    else if (stdControl_ReadKey(KEY_JOY1_B2, &val) && val) {
         jkGuiRend_WindowHandler(0, WM_KEYFIRST, VK_ESCAPE, 0, 0);
         stdPlatform_Printf("b\n");
     }
@@ -3243,7 +3297,12 @@ void jkGuiRend_UpdateController()
         currentKeyboardFocusedElement = NULL;
     }
 
-    if (jkGuiRend_activeMenu && jkGuiRend_activeMenu->focusedElement && jkGuiRend_activeMenu->focusedElement->type == ELEMENT_TEXTBOX) {
+    // Added (K1): focus moving away cancels the keyboard request
+    if (jkGuiRend_pKeyboardTextbox && (!jkGuiRend_activeMenu || jkGuiRend_activeMenu->focusedElement != jkGuiRend_pKeyboardTextbox))
+        jkGuiRend_pKeyboardTextbox = NULL;
+
+    if (jkGuiRend_activeMenu && jkGuiRend_activeMenu->focusedElement && jkGuiRend_activeMenu->focusedElement->type == ELEMENT_TEXTBOX
+        && jkGuiRend_activeMenu->focusedElement == jkGuiRend_pKeyboardTextbox) {
         stdControl_ShowSystemKeyboard();
         if (!keyboardShowedLastUpdate) {
             jkGuiRend_WindowHandler(0, WM_KEYFIRST, VK_END, 0, 0);

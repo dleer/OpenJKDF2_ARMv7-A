@@ -85,7 +85,7 @@ static void K1Prof_Report(uint64_t periodNs)
 {
     double frameMs = (double)periodNs / 1000000.0 / (double)K1Prof_periodFrames;
     double logicMs = K1Prof_Ms(K1P_LOGIC) + K1Prof_Ms(K1P_SOUND) + K1Prof_Ms(K1P_AI) + K1Prof_Ms(K1P_PHYS) + K1Prof_Ms(K1P_COG);
-    double worldMs = K1Prof_Ms(K1P_WORLD) + K1Prof_Ms(K1P_VIS) + K1Prof_Ms(K1P_LIGHTS) + K1Prof_Ms(K1P_SECTORS) + K1Prof_Ms(K1P_THINGS) + K1Prof_Ms(K1P_GL);
+    double worldMs = K1Prof_Ms(K1P_WORLD) + K1Prof_Ms(K1P_VIS) + K1Prof_Ms(K1P_LIGHTS) + K1Prof_Ms(K1P_SECTORS) + K1Prof_Ms(K1P_THINGS) + K1Prof_Ms(K1P_GL) + K1Prof_Ms(K1P_GLDRAW);
     double flushes = (double)K1Prof_aCounterSums[K1PC_FLUSHES] / (double)K1Prof_periodFrames;
     double verts = (double)K1Prof_aCounterSums[K1PC_VERTS] / (double)K1Prof_periodFrames;
 
@@ -96,8 +96,9 @@ static void K1Prof_Report(uint64_t periodNs)
              logicMs, K1Prof_Ms(K1P_SOUND), K1Prof_Ms(K1P_AI), K1Prof_Ms(K1P_PHYS), K1Prof_Ms(K1P_COG), K1Prof_Ms(K1P_LOGIC),
              K1Prof_Ms(K1P_PREP));
     snprintf(line2, sizeof(line2),
-             "CPU 3D %.1f (vis %.1f lit %.1f sect %.1f thing %.1f sub %.1f misc %.1f) pov %.1f",
-             worldMs, K1Prof_Ms(K1P_VIS), K1Prof_Ms(K1P_LIGHTS), K1Prof_Ms(K1P_SECTORS), K1Prof_Ms(K1P_THINGS), K1Prof_Ms(K1P_GL), K1Prof_Ms(K1P_WORLD),
+             "CPU 3D %.1f (vis %.1f lit %.1f sect %.1f thing %.1f sub %.1f(gl %.1f) misc %.1f) pov %.1f",
+             worldMs, K1Prof_Ms(K1P_VIS), K1Prof_Ms(K1P_LIGHTS), K1Prof_Ms(K1P_SECTORS), K1Prof_Ms(K1P_THINGS),
+             K1Prof_Ms(K1P_GL) + K1Prof_Ms(K1P_GLDRAW), K1Prof_Ms(K1P_GLDRAW), K1Prof_Ms(K1P_WORLD),
              K1Prof_Ms(K1P_POV));
     snprintf(line3, sizeof(line3),
              "CPU hud %.1f comp %.1f pres %.1f(up %.1f ui %.1f) ev %.1f swap %.1f oth %.1f | %.1f ms (max %.1f) | %.0f fl %.0f vtx",

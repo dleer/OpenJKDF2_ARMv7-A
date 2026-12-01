@@ -85,6 +85,7 @@ extern uint32_t Video_menuTexId;
 uint32_t stdDisplay_NextMenuTexture(void); // Added (K1 port)
 void stdDisplay_UploadMenuTexture(void);   // Added (K1 port): rotate the ring, upload changed bands
 void stdDisplay_ClearMenuBuffer(tVBuffer* vbuf, int fillColor); // Added (K1 port): clear only bands with content
+void stdDisplay_MarkMenuRows(tVBuffer* vbuf, int32_t y, int32_t h); // Added (K1 port): HUD change tracking
 
 int stdDisplay_Startup();
 int stdDisplay_VBufferFill(tVBuffer *a2, int fillColor, rdRect *a4);

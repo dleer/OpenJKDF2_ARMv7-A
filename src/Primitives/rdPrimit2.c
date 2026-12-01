@@ -4,6 +4,8 @@
 #include "General/stdMath.h"
 #include "Engine/rdClip.h"
 #include "stdPlatform.h" // Added: word-safe pVBuffer stores
+#include "Win95/stdDisplay.h" // Added (K1): HUD change tracking
+#include "Win95/Video.h"      // Added (K1): overlay usage flag
 
 int rdPrimit2_DrawLine(rdCanvas *pCanvas, int x1, int y1, int x2, int y2, uint16_t color, int pattern)
 {
@@ -28,6 +30,10 @@ int rdPrimit2_DrawLine(rdCanvas *pCanvas, int x1, int y1, int x2, int y2, uint16
 
     v7 = pCanvas->pVBuffer;
     v19 = 0x80000000;
+    // Added (K1): change tracking for the HUD / overlay layers
+    stdDisplay_MarkMenuRows(v7, (y1 < y2 ? y1 : y2), (y1 < y2 ? y2 - y1 : y1 - y2) + 1);
+    if (v7 == &Video_overlayMapBuffer)
+        Video_bOverlayHasContent = 1;
     if ( v7->format.format.bpp == 8 )
     {
         v17 = y2 - y1;

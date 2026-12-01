@@ -59,10 +59,25 @@ uint32_t stdDisplay_NextMenuTexture(void)
 #define STDDISPLAY_BAND_ROWS 16
 #define STDDISPLAY_MAX_BANDS 512
 static uint8_t stdDisplay_aBandHasContent[STDDISPLAY_MENU_TEX_RING][STDDISPLAY_MAX_BANDS];
-// What the menu buffer itself held at the last in-game scan (for the next clear)
+// Which bands of the menu buffer itself hold anything. In-game, every write
+// marks its rows (stdDisplay_MarkMenuRows), so the per-frame scan isn't needed;
+// the marks are "trusted" from a clear done in-game until a menu (whose GUI
+// code writes pixels directly) draws again.
 static uint8_t stdDisplay_aBufBandHasContent[STDDISPLAY_MAX_BANDS];
-static int stdDisplay_bBufBandsValid = 0;
+static int stdDisplay_bBufBandsValid = 0; // marks trusted
 static uint32_t stdDisplay_bufBandsW = 0, stdDisplay_bufBandsH = 0;
+
+void stdDisplay_MarkMenuRows(tVBuffer* vbuf, int32_t y, int32_t h)
+{
+    if (vbuf != &Video_menuBuffer || h <= 0) return;
+    if (y < 0) { h += y; y = 0; }
+    if (h <= 0) return;
+    int32_t b0 = y / STDDISPLAY_BAND_ROWS;
+    int32_t b1 = (y + h - 1) / STDDISPLAY_BAND_ROWS;
+    if (b1 >= STDDISPLAY_MAX_BANDS) b1 = STDDISPLAY_MAX_BANDS - 1;
+    for (int32_t b = b0; b <= b1; b++)
+        stdDisplay_aBufBandHasContent[b] = 1;
+}
 
 static int stdDisplay_RowsHaveContent(const uint8_t* pRow, uint32_t pitch, uint32_t width, uint32_t rows)
 {
@@ -95,10 +110,12 @@ void stdDisplay_UploadMenuTexture(void)
     uint32_t height = Video_menuBuffer.format.height;
     uint32_t numBands = (height + STDDISPLAY_BAND_ROWS - 1) / STDDISPLAY_BAND_ROWS;
 
-    // The scan below records what the buffer holds, for stdDisplay_ClearMenuBuffer.
-    // Only trusted in-game, where nothing writes the buffer between this scan and
-    // the next frame's clear.
-    stdDisplay_bBufBandsValid = 0;
+    // In-game with trusted marks, the marks say which bands hold content and no
+    // scan is needed. Anywhere else (menus), scan, and stop trusting the marks.
+    int bUseMarks = stdDisplay_bBufBandsValid && jkGame_isDDraw
+                    && width == stdDisplay_bufBandsW && height == stdDisplay_bufBandsH;
+    if (!jkGame_isDDraw)
+        stdDisplay_bBufBandsValid = 0;
 
     // Unusual sizes, or no ring: upload everything (the original behaviour)
     if (!stdDisplay_aMenuTexRing[0] || numBands > STDDISPLAY_MAX_BANDS || (pitch & 3) || ((uintptr_t)pPixels & 3)) {
@@ -117,10 +134,11 @@ void stdDisplay_UploadMenuTexture(void)
         if (b < numBands) {
             uint32_t y0 = b * STDDISPLAY_BAND_ROWS;
             uint32_t rows = (y0 + STDDISPLAY_BAND_ROWS > height) ? (height - y0) : STDDISPLAY_BAND_ROWS;
-            int bHas = stdDisplay_RowsHaveContent(pPixels + (size_t)y0 * pitch, pitch, width, rows);
+            int bHas = bUseMarks ? stdDisplay_aBufBandHasContent[b]
+                                 : stdDisplay_RowsHaveContent(pPixels + (size_t)y0 * pitch, pitch, width, rows);
             bUpload = bHas || pHad[b];
             pHad[b] = (uint8_t)bHas;
-            stdDisplay_aBufBandHasContent[b] = (uint8_t)bHas;
+            if (!bUseMarks) stdDisplay_aBufBandHasContent[b] = (uint8_t)bHas;
         }
         if (bUpload) {
             if (!runLen) runStart = b;
@@ -140,25 +158,33 @@ void stdDisplay_UploadMenuTexture(void)
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 
-    stdDisplay_bBufBandsValid = jkGame_isDDraw ? 1 : 0;
-    stdDisplay_bufBandsW = width;
-    stdDisplay_bufBandsH = height;
 }
 
 // Added (K1 port): per-frame clear of the menu/HUD buffer. Bands that the last
 // in-game scan found empty are still empty, so only the others are cleared.
 void stdDisplay_ClearMenuBuffer(tVBuffer* vbuf, int fillColor)
 {
-    if (vbuf != &Video_menuBuffer || fillColor != 0 || !stdDisplay_bBufBandsValid || !vbuf->sdlSurface
-        || vbuf->format.width != stdDisplay_bufBandsW || vbuf->format.height != stdDisplay_bufBandsH)
+    uint32_t height = vbuf ? vbuf->format.height : 0;
+    uint32_t numBands = (height + STDDISPLAY_BAND_ROWS - 1) / STDDISPLAY_BAND_ROWS;
+    if (vbuf != &Video_menuBuffer || fillColor != 0 || !vbuf->sdlSurface || numBands > STDDISPLAY_MAX_BANDS)
     {
         stdDisplay_VBufferFill(vbuf, fillColor, 0);
+        stdDisplay_bBufBandsValid = 0;
         return;
     }
     uint8_t* pPixels = (uint8_t*)vbuf->sdlSurface->pixels;
     uint32_t pitch = (uint32_t)vbuf->sdlSurface->pitch;
-    uint32_t height = vbuf->format.height;
-    uint32_t numBands = (height + STDDISPLAY_BAND_ROWS - 1) / STDDISPLAY_BAND_ROWS;
+
+    // First in-game frame (or size change): clear everything, then trust the marks
+    if (!stdDisplay_bBufBandsValid || vbuf->format.width != stdDisplay_bufBandsW || height != stdDisplay_bufBandsH)
+    {
+        memset(pPixels, 0, (size_t)pitch * height);
+        memset(stdDisplay_aBufBandHasContent, 0, sizeof(stdDisplay_aBufBandHasContent));
+        stdDisplay_bBufBandsValid = 1;
+        stdDisplay_bufBandsW = vbuf->format.width;
+        stdDisplay_bufBandsH = height;
+        return;
+    }
     for (uint32_t b = 0; b < numBands; b++) {
         if (!stdDisplay_aBufBandHasContent[b]) continue;
         uint32_t y0 = b * STDDISPLAY_BAND_ROWS;
@@ -439,129 +465,83 @@ void stdDisplay_VBufferUnlock(tVBuffer *buf)
 int stdDisplay_VBufferCopy(tVBuffer *vbuf, tVBuffer *vbuf2, unsigned int blit_x, int blit_y, rdRect *rect, int alpha_maybe)
 {
     if (!vbuf || !vbuf2) return 1;
-    
+    if (!vbuf->sdlSurface || !vbuf2->sdlSurface) return 1;
+
     rdRect fallback = {0,0,vbuf2->format.width, vbuf2->format.height};
     if (!rect)
     {
         rect = &fallback;
-        //memcpy(vbuf->sdlSurface->pixels, vbuf2->sdlSurface->pixels, 640*480);
-        //return;
-    }
-    
-    //if (vbuf == &Video_menuBuffer)
-    //    stdPlatform_Printf("Vbuffer copy to menu %u,%u %ux%u %u,%u\n", rect->x, rect->y, rect->width, rect->height, blit_x, blit_y);
-    
-    if (vbuf->palette)
-    {
-        rdColor24* pal24 = (rdColor24*)vbuf->palette;
-        SDL_Color* tmp = (SDL_Color*)malloc(sizeof(SDL_Color) * 256);
-        for (int i = 0; i < 256; i++)
-        {
-            tmp[i].r = pal24[i].r;
-            tmp[i].g = pal24[i].g;
-            tmp[i].b = pal24[i].b;
-            tmp[i].a = 0xFF;
-        }
-    
-        SDL_SetPaletteColors(stdDisplay_GetOrCreateSurfacePalette(vbuf->sdlSurface), tmp, 0, 256);
-        free(tmp);
     }
 
-    if (vbuf2->palette)
-    {
-        rdColor24* pal24 = (rdColor24*)vbuf2->palette;
-        SDL_Color* tmp = (SDL_Color*)malloc(sizeof(SDL_Color) * 256);
-        for (int i = 0; i < 256; i++)
-        {
-            tmp[i].r = pal24[i].r;
-            tmp[i].g = pal24[i].g;
-            tmp[i].b = pal24[i].b;
-            tmp[i].a = 0xFF;
-        }
-        
-        SDL_SetPaletteColors(stdDisplay_GetOrCreateSurfacePalette(vbuf2->sdlSurface), tmp, 0, 256);
-        free(tmp);
-    }
-
-    SDL_Rect dstRect = {(int)blit_x, (int)blit_y, (int)rect->width, (int)rect->height};
-    SDL_Rect srcRect = {(int)rect->x, (int)rect->y, (int)rect->width, (int)rect->height};
-    
-    uint8_t* srcPixels = (uint8_t*)vbuf2->sdlSurface->pixels;
+    // Rewritten (K1 port): the original walked the rectangle column by column
+    // (one cache line per byte), allocated and re-uploaded both SDL palettes on
+    // every call (every font glyph), and tested the PNG-menu mask per pixel.
+    // The SDL palettes are never used for these raw 8-bit copies, so they are
+    // not touched; the copy is now clipped once and done row by row.
+    // Behaviour is the same: pixels outside either buffer are skipped, and with
+    // the transparency flag (and a width other than 640) index 0 isn't copied.
+    const uint8_t* srcPixels = (const uint8_t*)vbuf2->sdlSurface->pixels;
     uint8_t* dstPixels = (uint8_t*)vbuf->sdlSurface->pixels;
-    uint32_t srcStride = vbuf2->format.rowSize;
-    uint32_t dstStride = vbuf->format.rowSize;
+    int32_t srcStride = (int32_t)vbuf2->format.rowSize;
+    int32_t dstStride = (int32_t)vbuf->format.rowSize;
+    int32_t srcW = (int32_t)vbuf2->format.width, srcH = (int32_t)vbuf2->format.height;
+    int32_t dstW = (int32_t)vbuf->format.width, dstH = (int32_t)vbuf->format.height;
+    int32_t sx = rect->x, sy = rect->y, dx = (int32_t)blit_x, dy = blit_y;
 
-    int self_copy = 0;
+    // Clip the copy so source and destination are both inside their buffers
+    int32_t i0 = 0, i1 = rect->width, j0 = 0, j1 = rect->height;
+    if (i0 < -sx) i0 = -sx;
+    if (i0 < -dx) i0 = -dx;
+    if (j0 < -sy) j0 = -sy;
+    if (j0 < -dy) j0 = -dy;
+    if (i1 > srcW - sx) i1 = srcW - sx;
+    if (i1 > dstW - dx) i1 = dstW - dx;
+    if (j1 > srcH - sy) j1 = srcH - sy;
+    if (j1 > dstH - dy) j1 = dstH - dy;
+    if (i1 <= i0 || j1 <= j0)
+        return 1;
+    int32_t w = i1 - i0, h = j1 - j0;
 
-    if (dstPixels == srcPixels)
+    // Copying a buffer onto itself: take the source region first
+    uint8_t* pTmp = NULL;
+    if (dstPixels == (uint8_t*)srcPixels)
     {
-        size_t buf_len = srcStride * dstRect.w * dstRect.h;
-        uint8_t* dstPixels = (uint8_t*)malloc(buf_len);
-        int has_alpha = 0;//!(rect->width == 640);
-
-        SDL_Rect dstRect_inter = {0, 0, rect->width, rect->height};
-
-        for (int i = 0; i < rect->width; i++)
-        {
-            for (int j = 0; j < rect->height; j++)
-            {
-                if ((uint32_t)(i + srcRect.x) > (uint32_t)vbuf2->format.width) continue;
-                if ((uint32_t)(j + srcRect.y) > (uint32_t)vbuf2->format.height) continue;
-                
-                uint8_t pixel = srcPixels[(i + srcRect.x) + ((j + srcRect.y)*srcStride)];
-
-                if (!pixel && has_alpha) continue;
-                if ((uint32_t)(i + dstRect_inter.x) > (uint32_t)vbuf->format.width) continue;
-                if ((uint32_t)(j + dstRect_inter.y) > (uint32_t)vbuf->format.height) continue;
-
-                dstPixels[(i + dstRect_inter.x) + ((j + dstRect_inter.y)*srcStride)] = pixel;
-            }
-        }
-        
-        
-
-        srcPixels = dstPixels;
-        srcRect.x = 0;
-        srcRect.y = 0;
-
-        self_copy = 1;
+        pTmp = (uint8_t*)malloc((size_t)w * h);
+        if (!pTmp) return 1;
+        for (int32_t j = 0; j < h; j++)
+            memcpy(pTmp + (size_t)j * w, srcPixels + (size_t)(sy + j0 + j) * srcStride + sx + i0, (size_t)w);
+        srcPixels = pTmp;
+        srcStride = w;
+        sx = -i0;
+        sy = -j0;
     }
-    
-    int once = 0;
+
     int has_alpha = !(rect->width == 640) && (alpha_maybe & 1);
-    
-    for (int i = 0; i < rect->width; i++)
+    int bPngMask = (alpha_maybe & 1) && jkGuiRend_PngIsMenuBuffer(vbuf); // Added: PNG menu background support
+
+    for (int32_t j = j0; j < j1; j++)
     {
-        for (int j = 0; j < rect->height; j++)
+        const uint8_t* pSrc = srcPixels + (size_t)(sy + j) * srcStride + sx + i0;
+        uint8_t* pDst = dstPixels + (size_t)(dy + j) * dstStride + dx + i0;
+        if (!has_alpha && !bPngMask)
         {
-            if ((uint32_t)(i + srcRect.x) >= (uint32_t)vbuf2->format.width) continue;
-            if ((uint32_t)(j + srcRect.y) >= (uint32_t)vbuf2->format.height) continue;
-
-            uint8_t pixel = srcPixels[(i + srcRect.x) + ((j + srcRect.y) * srcStride)];
-
+            memcpy(pDst, pSrc, (size_t)w);
+            continue;
+        }
+        for (int32_t i = 0; i < w; i++)
+        {
+            uint8_t pixel = pSrc[i];
             if (!pixel && has_alpha) continue;
-            if ((uint32_t)(i + dstRect.x) >= (uint32_t)vbuf->format.width) continue;
-            if ((uint32_t)(j + dstRect.y) >= (uint32_t)vbuf->format.height) continue;
-
-            dstPixels[(i + dstRect.x) + ((j + dstRect.y) * dstStride)] = pixel;
-
-            // Added: PNG menu background support
-            if ((alpha_maybe & 1) && jkGuiRend_PngIsMenuBuffer(vbuf))
-            {
-                jkGuiRend_PngMaskSetPixel(
-                    i + dstRect.x,
-                    j + dstRect.y
-                );
-            }
+            pDst[i] = pixel;
+            if (bPngMask)
+                jkGuiRend_PngMaskSetPixel(dx + i0 + i, dy + j);
         }
     }
 
-    if (self_copy)
-    {
-        free(srcPixels);
-    }
-    
-    //SDL_BlitSurface(vbuf2->sdlSurface, &srcRect, vbuf->sdlSurface, &dstRect); //TODO error check
+    if (pTmp)
+        free(pTmp);
+
+    stdDisplay_MarkMenuRows(vbuf, dy + j0, h); // Added (K1): HUD change tracking
     return 1;
 }
 
@@ -595,6 +575,7 @@ int stdDisplay_VBufferFill(tVBuffer *vbuf, int fillColor, rdRect *rect)
     if (y1 > (int32_t)vbuf->format.height) y1 = (int32_t)vbuf->format.height;
     if (x1 <= x0 || y1 <= y0)
         return 1;
+    stdDisplay_MarkMenuRows(vbuf, y0, y1 - y0); // Added (K1): HUD change tracking
     if (x0 == 0 && x1 == dstStride)
     {
         memset(dstPixels + (size_t)y0 * dstStride, (uint8_t)fillColor, (size_t)(y1 - y0) * dstStride);

@@ -360,10 +360,11 @@ int jkGame_Update()
 
     K1Prof_Push(K1P_HUD);
 #if defined(SDL2_RENDER)
-    // Added (K1 port): the overlay buffer holds only the automap; skip the
-    // full-screen clear while the map is hidden (std3D skips drawing it too).
-    if (sithOverlayMap_bMapVisible)
+    // Added (K1 port): the overlay buffer holds the automap and target circles;
+    // skip the full-screen clear while it is empty (std3D skips drawing it too).
+    if (sithOverlayMap_bMapVisible || Video_bOverlayHasContent)
     {
+        Video_bOverlayHasContent = 0;
         tVBuffer* pOverlayBuffer = Video_pCanvasOverlayMap->pVBuffer;
         stdDisplay_VBufferLock(pOverlayBuffer);
         stdDisplay_VBufferFill(pOverlayBuffer, Video_fillColor, 0);

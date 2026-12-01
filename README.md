@@ -19,7 +19,7 @@ adb push <your JK folder>/. /sdcard/Android/data/org.openjkdf2.app/files/jk1/
 ```
 Launch the app once first so Android creates the `files/` folder.
 
-**Controllers.** The NVIDIA Shield Controller (and other Android gamepads) work out of the box with an Xbox-style default layout; the on-screen touch controls hide automatically while a physical controller is connected. If a controller is detected but does nothing, capture `adb logcat` while pressing buttons and open an issue — lines tagged `OpenJKDF2Input` and `SDL Gamepad` show how the controller was recognised.
+**Controllers.** The NVIDIA Shield Controller (and other Android gamepads) work out of the box with an Xbox-style default layout; the on-screen touch controls hide automatically while a physical controller is connected. In menus, the d-pad or left stick moves between controls and adjusts a highlighted slider (hold to repeat); the on-screen keyboard only opens when you press A on a text box (or tap it), and B closes it. If a controller is detected but does nothing, capture `adb logcat` while pressing buttons and open an issue — lines tagged `OpenJKDF2Input` and `SDL Gamepad` show how the controller was recognised.
 
 **Updating.** Every release is signed with the same key and carries an increasing version code, so a new APK installs over the old one and keeps your game data and saves. **Do not uninstall to update:** uninstalling deletes `Android/data/org.openjkdf2.app`, including your game data and saves (back it up with `adb pull /sdcard/Android/data/org.openjkdf2.app/files` first if you must). The installed version is shown in *Settings → Apps → OpenJKDF2* as `<engine version>-armv7.<build number>+<commit>`.
 
@@ -30,7 +30,7 @@ Launch the app once first so Android creates the `files/` folder.
 - *10-bit scene color*: stores the scene as RGB10_A2 (still 32 bits per pixel) to reduce banding when gamma is raised. Translucent surfaces look slightly brighter in this mode, because the scene's alpha can't be kept at 2 bits.
 - *Dither final image*: adds a fine ordered dither after gamma. Needs single-pass combine.
 - *Show GPU timings*: shows the GPU time of the scene and post-processing passes, plus frame time, on screen and in `adb logcat` (tag `OpenJKDF2`).
-  It also turns on a built-in CPU profiler: three more lines (`CPU logic`, `CPU 3D`, `CPU hud`) break each frame into game logic (sound, AI, physics, COG scripts), 3D work (visibility, lights, level geometry, things, render-list submission), first-person weapon, HUD, composite, presentation (with the HUD texture upload `up` and GPU-drawn HUD `ui` shown separately), input events and buffer swap. Values are milliseconds per frame, averaged over one second; the log lines start with `k1prof:`.
+  It also turns on a built-in CPU profiler: three more lines (`CPU logic`, `CPU 3D`, `CPU hud`) break each frame into game logic (sound, AI, physics, COG scripts), 3D work (visibility, lights, level geometry, things, render-list submission), first-person weapon, HUD, composite, presentation (with the HUD texture upload `up` and GPU-drawn HUD `ui` shown separately; render-list submission `sub` likewise shows its GL calls as `gl`), input events and buffer swap. Values are milliseconds per frame, averaged over one second; the log lines start with `k1prof:`.
 - *8-bit glow buffer*: with bloom off, stores the glow buffer at 8 bits per channel. Used automatically while MSAA is on (and bloom off).
 - *MSAA alpha to coverage*: with MSAA on, also smooths the edges of see-through textures (grates, fences, railings).
 - *Anisotropic filtering* (Off / 2x / 4x / 8x / 16x): keeps textures sharp at steep angles. Needs *Texture filtering* (Display page) on.
@@ -46,7 +46,7 @@ Launch the app once first so Android creates the `files/` folder.
 - Android 7 compatibility: no `libnativewindow` dependency; audio falls back from AAudio to OpenSL ES (music was silent on Android 7).
 - OpenGL ES 3.2 context with driver capability logging. GL debug output is off by default because it costs CPU time on every call; set the global setting `Window_bGlDebug` to 1 to turn it on.
 - Shaders compile as GLSL ES 3.20 / 3.10 / 3.00 to match the context (CI validates all three).
-- Rendering performance work for the Tegra K1: textures converted to true color at load, the HUD layer cleared and uploaded only where it has content, the automap layer skipped when hidden, a faster buffer-fill routine, and the built-in CPU/GPU profiler.
+- Rendering performance work for the Tegra K1: textures converted to true color at load, the HUD layer cleared and uploaded only where something was drawn (tracked as it is drawn, no per-frame scan), the automap/target layer skipped when empty, faster fill and copy routines for the 2D layers (fonts, HUD sprites), and the built-in CPU/GPU profiler.
 - Shield Controller support: SDL's HIDAPI Shield driver is disabled on Android (it claimed the controller over USB and detached it from Android's input system); real gamepads always take the first joystick slot; a physical pad overrides a profile's "disable joystick" setting on touch devices.
 
 ## About OpenJKDF2

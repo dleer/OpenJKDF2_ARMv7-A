@@ -30,6 +30,7 @@ static flex_d_t aGammaTable[10] = {
 #ifdef SDL2_RENDER
 rdCanvas* Video_pCanvasOverlayMap = NULL;
 tVBuffer* Video_pOverlayMapBuffer = NULL;
+int Video_bOverlayHasContent = 0; // Added (K1): something was drawn into the overlay layer since its last clear
 tVBuffer Video_overlayMapBuffer;
 #endif
 

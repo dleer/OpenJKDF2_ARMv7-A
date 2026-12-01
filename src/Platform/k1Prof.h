@@ -36,6 +36,7 @@ enum K1ProfZone
     K1P_SWAP,       // SDL_GL_SwapWindow (waiting on GPU / vsync)
     K1P_HUDUP,      // menu/HUD buffer scan + upload (inside PRESENT)
     K1P_UILIST,     // GPU-drawn HUD/UI bitmaps (inside PRESENT)
+    K1P_GLDRAW,     // std3D_DrawRenderList: the GL calls themselves (inside GL)
     K1P_COUNT
 };
 

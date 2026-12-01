@@ -1397,7 +1397,9 @@ void rdCache_DrawRenderList()
         RD_ASSERTREL(rdCache_totalVerts < RDCACHE_MAX_VERTICES);
         if ( !std3D_AddRenderListVertices(rdCache_aHWVertices, rdCache_totalVerts) )
         {
+            K1Prof_Push(K1P_GLDRAW);
             std3D_DrawRenderList();
+            K1Prof_Pop();
             std3D_AddRenderListVertices(rdCache_aHWVertices, rdCache_totalVerts);
         }
         std3D_RenderListVerticesFinish();
@@ -1435,7 +1437,9 @@ void rdCache_DrawRenderList()
             std3D_AddRenderListLines(rdCache_aHWLines, rdCache_totalLines);
 #endif
 
+        K1Prof_Push(K1P_GLDRAW);
         std3D_DrawRenderList();
+        K1Prof_Pop();
         K1Prof_Pop();
     }
 }
