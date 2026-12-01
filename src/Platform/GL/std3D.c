@@ -118,6 +118,9 @@ int init_once = 0;
 GLuint programDefault, programMenu;
 GLint attribute_coord3d, attribute_v_color, attribute_v_light, attribute_v_uv, attribute_v_norm;
 GLint uniform_mvp, uniform_tex, uniform_texEmiss, uniform_displacement_map, uniform_tex_mode, uniform_blend_mode, uniform_worldPalette, uniform_worldPaletteLights;
+// Added (K1): converted-texture glow maps, alpha to coverage, palette color 0
+static GLint uniform_k1GlowLo = -1, uniform_k1GlowHi = -1, uniform_k1A2C = -1, uniform_k1Pal0 = -1;
+#define TEX_MODE_K1_RGBA 7
 GLint uniform_tint, uniform_filter, uniform_fade, uniform_add, uniform_emissiveFactor, uniform_albedoFactor;
 GLint uniform_light_mult, uniform_displacement_factor, uniform_iResolution;
 
@@ -293,6 +296,11 @@ static void std3D_K1_InitGLInfo(void)
     while (glGetError() != GL_NO_ERROR) {} // don't leak lookup/enable errors into the engine
 }
 
+// Added (K1): MSAA scene buffer state (see std3D_K1_UpdateMsaa)
+static GLuint std3D_k1_msFbo = 0, std3D_k1_msColor = 0, std3D_k1_msGlow = 0, std3D_k1_msDepth = 0;
+static int std3D_k1_msSamples = 0, std3D_k1_msW = 0, std3D_k1_msH = 0, std3D_k1_msColor10 = 0, std3D_k1_msGlow8 = 0;
+static int std3D_k1_msFailedKey = 0;
+
 // ---- Per-pass GPU timing (EXT_disjoint_timer_query) -------------------------
 enum { K1_TQ_SCENE = 0, K1_TQ_POST, K1_TQ_UI, K1_TQ_COUNT };
 #define K1_TIMER_SLOTS 4 // frames in flight before a result is read back
@@ -416,8 +424,13 @@ static void std3D_K1_EndFrameTiming(void)
         double cpuSceneMs = std3D_k1_sceneCpuCount ? (double)std3D_k1_sceneCpuSumNs / 1000000.0 / std3D_k1_sceneCpuCount : 0.0;
         double swapWaitMs = std3D_k1_swapCount ? (double)std3D_k1_swapWaitSumNs / 1000000.0 / std3D_k1_swapCount : 0.0;
 #ifdef QOL_IMPROVEMENTS
-        char tags[64];
-        snprintf(tags, sizeof(tags), "%s %s%s%s%s%s%s%s",
+        char tags[96];
+        char k1extra[32];
+        snprintf(k1extra, sizeof(k1extra), "%s%s%s",
+                 std3D_k1_msSamples == 4 ? " msaa4" : (std3D_k1_msSamples == 2 ? " msaa2" : ""),
+                 (std3D_k1_msSamples && jkPlayer_bK1AlphaToCoverage) ? " a2c" : "",
+                 jkPlayer_k1Anisotropy == 1 ? " af2" : jkPlayer_k1Anisotropy == 2 ? " af4" : jkPlayer_k1Anisotropy == 3 ? " af8" : jkPlayer_k1Anisotropy >= 4 ? " af16" : "");
+        snprintf(tags, sizeof(tags), "%s %s%s%s%s%s%s%s%s",
                  jkPlayer_bSinglePassCombine ? "1pass" : "orig",
                  (std3D_pFb && std3D_pFb->bColor10) ? "10bit" : "8bit",
                  jkPlayer_bDither ? " dither" : "",
@@ -425,7 +438,7 @@ static void std3D_K1_EndFrameTiming(void)
                  std3D_K1_SkipGlow() ? " noglow" : "",
                  jkPlayer_enableBloom ? " bloom" : "",
                  jkPlayer_enableSSAO ? " ssao" : "",
-                 jkPlayer_enableTextureFilter ? " filt" : "");
+                 jkPlayer_enableTextureFilter ? " filt" : "", k1extra);
 #else
         const char* tags = "";
 #endif
@@ -481,6 +494,7 @@ static void std3D_K1_DiscardSceneDepth(void)
 {
     if (!std3D_k1_glInvalidateFramebuffer || !std3D_pFb) return;
     static const GLenum attachments[1] = { GL_DEPTH_STENCIL_ATTACHMENT };
+    if (std3D_k1_msSamples > 0) return; // MSAA: the resolve already discarded it
     glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->fbo);
     std3D_k1_glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, attachments);
     glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->window.fbo);
@@ -626,6 +640,157 @@ void std3D_deleteIntermediateFbo(std3DIntermediateFbo* pFbo)
     glDeleteFramebuffers(1, &pFbo->fbo);
     glDeleteTextures(1, &pFbo->tex);
     glDeleteRenderbuffers(1, &pFbo->rbo);
+}
+
+// ---- Added (K1): MSAA scene buffers ----------------------------------------
+// One multisampled color + glow + depth set, shared by both scene framebuffers
+// (it is fully resolved within the frame). The scene draws into it; before the
+// composite it is resolved (blit) into the normal scene textures, so bloom,
+// the combine and everything after work unchanged. SSAO can't run with it.
+// (state declared with the other K1 globals above)
+
+static void std3D_K1_FreeMsaa(void)
+{
+    if (std3D_k1_msFbo) glDeleteFramebuffers(1, &std3D_k1_msFbo);
+    if (std3D_k1_msColor) glDeleteRenderbuffers(1, &std3D_k1_msColor);
+    if (std3D_k1_msGlow) glDeleteRenderbuffers(1, &std3D_k1_msGlow);
+    if (std3D_k1_msDepth) glDeleteRenderbuffers(1, &std3D_k1_msDepth);
+    std3D_k1_msFbo = std3D_k1_msColor = std3D_k1_msGlow = std3D_k1_msDepth = 0;
+    std3D_k1_msSamples = 0;
+}
+
+static int std3D_K1_WantedMsaaSamples(void)
+{
+#ifdef QOL_IMPROVEMENTS
+    int samples = (jkPlayer_k1Msaa >= 2) ? 4 : (jkPlayer_k1Msaa == 1 ? 2 : 0);
+#else
+    int samples = 0;
+#endif
+    if (!samples) return 0;
+    GLint maxSamples = 0;
+    glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
+    if (samples > maxSamples) samples = maxSamples;
+    return (samples >= 2) ? samples : 0;
+}
+
+static int std3D_K1_MsaaActive(void)
+{
+    return std3D_k1_msSamples > 0 && std3D_k1_msFbo != 0;
+}
+
+static GLuint std3D_K1_SceneDrawFbo(void)
+{
+    return std3D_K1_MsaaActive() ? std3D_k1_msFbo : std3D_pFb->fbo;
+}
+
+// Largest sample count <= wanted that the format supports as a renderbuffer
+static int std3D_K1_ClampSamples(GLenum fmt, int wanted)
+{
+    GLint num = 0;
+    glGetInternalformativ(GL_RENDERBUFFER, fmt, GL_NUM_SAMPLE_COUNTS, 1, &num);
+    if (num <= 0 || num > 16) return wanted;
+    GLint counts[16] = {0};
+    glGetInternalformativ(GL_RENDERBUFFER, fmt, GL_SAMPLES, num, counts);
+    int best = 0;
+    for (int i = 0; i < num; i++)
+        if (counts[i] <= wanted && counts[i] > best) best = counts[i];
+    return best;
+}
+
+static void std3D_SetSceneDrawBuffers();
+
+static void std3D_K1_UpdateMsaa(int w, int h, int bColor10, int bGlow8)
+{
+    int samples = std3D_K1_WantedMsaaSamples();
+    if (samples == std3D_k1_msSamples
+        && (!samples || (w == std3D_k1_msW && h == std3D_k1_msH && bColor10 == std3D_k1_msColor10 && bGlow8 == std3D_k1_msGlow8)))
+        return;
+
+    int key = samples | (w << 8) ^ (h << 20) ^ (bColor10 << 5) ^ (bGlow8 << 6);
+    if (samples && key == std3D_k1_msFailedKey) return; // don't retry a failed setup every frame
+
+    std3D_K1_FreeMsaa();
+    if (!samples) return;
+
+    GLenum colorFmt = bColor10 ? GL_RGB10_A2 : GL_RGBA8;
+    GLenum glowFmt = bGlow8 ? GL_RGBA8 : GL_RGBA16F;
+    int s = std3D_K1_ClampSamples(colorFmt, samples);
+    int sGlow = std3D_K1_ClampSamples(glowFmt, s);
+    int sDepth = std3D_K1_ClampSamples(GL_DEPTH24_STENCIL8, sGlow);
+    s = sDepth;
+    if (s < 2) {
+        stdPlatform_Printf("std3D: MSAA %dx not supported for the scene formats\n", samples);
+        std3D_k1_msFailedKey = key;
+        return;
+    }
+
+    glGenRenderbuffers(1, &std3D_k1_msColor);
+    glBindRenderbuffer(GL_RENDERBUFFER, std3D_k1_msColor);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, s, colorFmt, w, h);
+    glGenRenderbuffers(1, &std3D_k1_msGlow);
+    glBindRenderbuffer(GL_RENDERBUFFER, std3D_k1_msGlow);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, s, glowFmt, w, h);
+    glGenRenderbuffers(1, &std3D_k1_msDepth);
+    glBindRenderbuffer(GL_RENDERBUFFER, std3D_k1_msDepth);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, s, GL_DEPTH24_STENCIL8, w, h);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+
+    glGenFramebuffers(1, &std3D_k1_msFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, std3D_k1_msFbo);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, std3D_k1_msColor);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, std3D_k1_msGlow);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, std3D_k1_msDepth);
+    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        stdPlatform_Printf("std3D: MSAA framebuffer incomplete (0x%x), MSAA off\n", status);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        std3D_K1_FreeMsaa();
+        std3D_k1_msFailedKey = key;
+        return;
+    }
+
+    std3D_k1_msSamples = s;
+    std3D_k1_msW = w;
+    std3D_k1_msH = h;
+    std3D_k1_msColor10 = bColor10;
+    std3D_k1_msGlow8 = bGlow8;
+    std3D_SetSceneDrawBuffers();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    stdPlatform_Printf("std3D: MSAA %dx scene buffers %dx%d (%s color, %s glow)\n", s, w, h,
+                       bColor10 ? "10-bit" : "8-bit", bGlow8 ? "8-bit" : "FP16");
+}
+
+static int std3D_K1_SkipGlow(void);
+static void std3D_K1_ResolveMsaa(void)
+{
+    if (!std3D_K1_MsaaActive()) return;
+    int w = std3D_k1_msW, h = std3D_k1_msH;
+    static const GLenum bufs0[1] = { GL_COLOR_ATTACHMENT0 };
+    static const GLenum bufs1[2] = { GL_NONE, GL_COLOR_ATTACHMENT1 };
+
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, std3D_k1_msFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, std3D_pFb->fbo);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glDrawBuffers(1, bufs0);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (!std3D_K1_SkipGlow()) {
+        glReadBuffer(GL_COLOR_ATTACHMENT1);
+        glDrawBuffers(2, bufs1);
+        glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+
+    // Restore the resolve target's draw buffers
+    glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->fbo);
+    std3D_SetSceneDrawBuffers();
+
+    // The multisampled data is consumed: don't let the driver write it back
+    if (std3D_k1_glInvalidateFramebuffer) {
+        static const GLenum att[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_DEPTH_STENCIL_ATTACHMENT };
+        glBindFramebuffer(GL_FRAMEBUFFER, std3D_k1_msFbo);
+        std3D_k1_glInvalidateFramebuffer(GL_FRAMEBUFFER, 3, att);
+    }
 }
 
 static void std3D_SetSceneDrawBuffers()
@@ -937,6 +1102,10 @@ int init_resources()
     uniform_light_mult = std3D_tryFindUniform(programDefault, "light_mult");
     uniform_displacement_factor = std3D_tryFindUniform(programDefault, "displacement_factor");
     uniform_iResolution = std3D_tryFindUniform(programDefault, "iResolution");
+    uniform_k1GlowLo = glGetUniformLocation(programDefault, "texGlowLo");
+    uniform_k1GlowHi = glGetUniformLocation(programDefault, "texGlowHi");
+    uniform_k1A2C = glGetUniformLocation(programDefault, "k1_a2c");
+    uniform_k1Pal0 = glGetUniformLocation(programDefault, "k1_pal0");
 
     uniform_saberRgbEnabled = std3D_tryFindUniform(
         programDefault, "saberRgbEnabled"
@@ -1235,6 +1404,10 @@ int std3D_StartScene()
     
     std3D_swapFramebuffers();
     
+    // Added (K1): MSAA and the current SSAO can't run together
+    if (jkPlayer_enableSSAO && std3D_K1_WantedMsaaSamples())
+        jkPlayer_enableSSAO = 0;
+
     double supersample_level = jkPlayer_ssaaMultiple; // Can also be set lower
     int32_t tex_w = (int32_t)((double)Window_xSize * supersample_level);
     int32_t tex_h = (int32_t)((double)Window_ySize * supersample_level);
@@ -1248,8 +1421,9 @@ int std3D_StartScene()
         std3D_deleteFramebuffer(std3D_pFb);
         std3D_generateFramebuffer(tex_w, tex_h, std3D_pFb);
     }
+    std3D_K1_UpdateMsaa(tex_w, tex_h, std3D_pFb->bColor10, std3D_pFb->bGlow8); // Added (K1)
 
-    glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, std3D_K1_SceneDrawFbo());
     std3D_SetSceneDrawBuffers(); // so the clear below covers tex2-3 when SSAO was just turned on
     glEnable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
@@ -2155,9 +2329,7 @@ void std3D_DrawMenu()
     glActiveTexture(GL_TEXTURE0 + 0);
     // Added (K1 port): upload into the next texture of a small ring, so the
     // driver never has to wait for the GPU to finish reading last frame's copy.
-    Video_menuTexId = stdDisplay_NextMenuTexture();
-    glBindTexture(GL_TEXTURE_2D, Video_menuTexId);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Video_menuBuffer.format.width, Video_menuBuffer.format.height, GL_RED, GL_UNSIGNED_BYTE, Video_menuBuffer.sdlSurface->pixels);
+    stdDisplay_UploadMenuTexture(); // binds the texture, uploads only changed row bands
 
     //GLushort data_elements[32 * 3];
     glActiveTexture(GL_TEXTURE0 + 1);
@@ -3306,6 +3478,10 @@ static void std3D_DrawSceneFbo_Composite()
         return;
     }
 
+    // Added (K1): resolve the multisampled scene into the scene textures
+    std3D_K1_ResolveMsaa();
+    glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->window.fbo);
+
     if (jkGuiBuildMulti_bRendering) {
         draw_ssao = 0;
         //draw_bloom = 0;
@@ -3425,11 +3601,21 @@ void std3D_DoTex(rdDDrawSurface* tex, rdTri* tri, int tris_left)
         return;
     }
     int tex_id = tex->texture_id;
+    // Added (K1): with filtering on, use the true-color copy (hardware filtered,
+    // mipmapped) if it was converted with the colormap now in use.
+    int bK1Rgba = jkPlayer_enableTextureFilter && !tex->is_16bit && tex_id != 0
+                  && tex->k1_rgba_texture_id && tex->k1_colormap == loaded_colormap;
     glActiveTexture(GL_TEXTURE0 + 0);
     if (tex_id == 0)
         glBindTexture(GL_TEXTURE_2D, blank_tex_white);
     else
-        glBindTexture(GL_TEXTURE_2D, tex_id);
+        glBindTexture(GL_TEXTURE_2D, bK1Rgba ? tex->k1_rgba_texture_id : tex_id);
+    if (bK1Rgba) {
+        glActiveTexture(GL_TEXTURE0 + 5);
+        glBindTexture(GL_TEXTURE_2D, tex->k1_glow_lo_texture_id ? tex->k1_glow_lo_texture_id : blank_tex);
+        glActiveTexture(GL_TEXTURE0 + 6);
+        glBindTexture(GL_TEXTURE_2D, tex->k1_glow_hi_texture_id ? tex->k1_glow_hi_texture_id : blank_tex);
+    }
 
     int emiss_tex_id = tex->emissive_texture_id;
     glActiveTexture(GL_TEXTURE0 + 3);
@@ -3477,6 +3663,8 @@ void std3D_DoTex(rdDDrawSurface* tex, rdTri* tri, int tris_left)
 
     if (!jkPlayer_enableTextureFilter)
         glUniform1i(uniform_tex_mode, tex->is_16bit ? TEX_MODE_16BPP : TEX_MODE_WORLDPAL);
+    else if (bK1Rgba)
+        glUniform1i(uniform_tex_mode, TEX_MODE_K1_RGBA);
     else
         glUniform1i(uniform_tex_mode, tex->is_16bit ? TEX_MODE_BILINEAR_16BPP : TEX_MODE_BILINEAR);
     
@@ -3491,7 +3679,7 @@ void std3D_DrawRenderList()
     if (Main_bHeadless) return;
 
     //printf("Draw render list\n");
-    glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, std3D_K1_SceneDrawFbo());
     glUseProgram(programDefault);
 
     std3D_SetSceneDrawBuffers();
@@ -3588,6 +3776,20 @@ void std3D_DrawRenderList()
     glUniform1i(uniform_worldPaletteLights, 2);
     glUniform1i(uniform_texEmiss, 3);
     glUniform1i(uniform_displacement_map, 4);
+
+    // Added (K1): glow maps of converted textures, alpha to coverage
+    glActiveTexture(GL_TEXTURE0 + 5);
+    glBindTexture(GL_TEXTURE_2D, blank_tex);
+    glActiveTexture(GL_TEXTURE0 + 6);
+    glBindTexture(GL_TEXTURE_2D, blank_tex);
+    glActiveTexture(GL_TEXTURE0 + 0);
+    if (uniform_k1GlowLo >= 0) glUniform1i(uniform_k1GlowLo, 5);
+    if (uniform_k1GlowHi >= 0) glUniform1i(uniform_k1GlowHi, 6);
+    if (uniform_k1A2C >= 0) glUniform1i(uniform_k1A2C, (std3D_K1_MsaaActive() && jkPlayer_bK1AlphaToCoverage) ? 1 : 0);
+    if (uniform_k1Pal0 >= 0) {
+        const uint8_t* pal0 = (const uint8_t*)worldpal_data;
+        glUniform3f(uniform_k1Pal0, pal0[0] / 255.0f, pal0[1] / 255.0f, pal0[2] / 255.0f);
+    }
     
     {
     
@@ -3957,9 +4159,148 @@ int std3D_ClearZBuffer()
     rdZRaster_ClearZBuffer();
 #endif
     glDepthMask(GL_TRUE);
-    glBindFramebuffer(GL_FRAMEBUFFER, std3D_pFb->fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, std3D_K1_SceneDrawFbo());
     glClear(GL_DEPTH_BUFFER_BIT);
     return 1;
+}
+
+// ---- Added (K1): palette -> true color conversion at load ----------------------
+// The filtered path used to do, per pixel, a 4-texel gather plus 4 palette and
+// 4 light-table lookups (and 4 more palette lookups for the glow). Converting
+// each paletted texture once gives the same colors with one hardware-filtered,
+// mipmapped fetch, plus anisotropic filtering.
+//   albedo: palette color, alpha 0 for index 0 (only used by alpha blend modes)
+//   glow:   palette[lighttable[row][index]] at light rows 0 and 10, the range
+//           the shader's light/6 lookup covers; the shader blends them by light.
+#define K1_GLOW_ROW_HI 10
+static GLfloat std3D_k1_maxAniso = -1.0f;
+
+static float std3D_K1_AnisoLevel(void)
+{
+    static const float aLevels[5] = {1.0f, 2.0f, 4.0f, 8.0f, 16.0f};
+    if (std3D_k1_maxAniso < 0.0f) {
+        std3D_k1_maxAniso = 0.0f;
+        const char* pExt = (const char*)glGetString(GL_EXTENSIONS);
+        if (pExt && strstr(pExt, "GL_EXT_texture_filter_anisotropic"))
+            glGetFloatv(0x84FF /* GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT */, &std3D_k1_maxAniso);
+        while (glGetError() != GL_NO_ERROR) {}
+        stdPlatform_Printf("std3D: max anisotropy %.0f\n", std3D_k1_maxAniso);
+    }
+    int idx = jkPlayer_k1Anisotropy;
+    if (idx < 0) idx = 0;
+    if (idx > 4) idx = 4;
+    float level = aLevels[idx];
+    if (level > std3D_k1_maxAniso) level = std3D_k1_maxAniso;
+    return level;
+}
+
+static GLuint std3D_K1_UploadRgbaMipmapped(const uint8_t* pRgba, uint32_t w, uint32_t h)
+{
+    GLuint id = 0;
+    uint32_t levels = 1, dim = (w > h) ? w : h;
+    while (dim > 1) { dim >>= 1; levels++; }
+
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexStorage2D(GL_TEXTURE_2D, levels, GL_RGBA8, w, h);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pRgba);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    float aniso = std3D_K1_AnisoLevel();
+    if (aniso > 1.0f)
+        glTexParameterf(GL_TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */, aniso);
+    return id;
+}
+
+// Would this glow color survive the shader's luminance ramp at all?
+static int std3D_K1_GlowVisible(const rdColor24* c)
+{
+    float r = c->r / 255.0f * 0.9f, g = c->g / 255.0f * 0.9f, b = c->b / 255.0f * 0.9f;
+    float luma = (0.2125f * r + 0.7154f * g + 0.0721f * b) * 0.5f;
+    float m = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    return m * luma * 1.8f >= (0.25f / 255.0f);
+}
+
+static void std3D_K1_FreeConverted(rdDDrawSurface* texture)
+{
+    if (texture->k1_glow_hi_texture_id && texture->k1_glow_hi_texture_id != texture->k1_glow_lo_texture_id)
+        glDeleteTextures(1, &texture->k1_glow_hi_texture_id);
+    if (texture->k1_glow_lo_texture_id)
+        glDeleteTextures(1, &texture->k1_glow_lo_texture_id);
+    if (texture->k1_rgba_texture_id)
+        glDeleteTextures(1, &texture->k1_rgba_texture_id);
+    texture->k1_rgba_texture_id = 0;
+    texture->k1_glow_lo_texture_id = 0;
+    texture->k1_glow_hi_texture_id = 0;
+    texture->k1_colormap = NULL;
+}
+
+static void std3D_K1_ConvertPaletted(rdDDrawSurface* texture, const uint8_t* pPixels, uint32_t pitch, uint32_t w, uint32_t h)
+{
+    texture->k1_rgba_texture_id = 0;
+    texture->k1_glow_lo_texture_id = 0;
+    texture->k1_glow_hi_texture_id = 0;
+    texture->k1_colormap = NULL;
+
+    rdColormap* pMap = (rdColormap*)loaded_colormap;
+    if (!pMap || !pPixels || !w || !h) return;
+
+    uint8_t* pRgba = (uint8_t*)malloc((size_t)w * h * 4);
+    if (!pRgba) return;
+
+    uint8_t aUsed[256];
+    memset(aUsed, 0, sizeof(aUsed));
+    for (uint32_t y = 0; y < h; y++) {
+        const uint8_t* pRow = pPixels + (size_t)y * pitch;
+        uint8_t* pOut = pRgba + (size_t)y * w * 4;
+        for (uint32_t x = 0; x < w; x++) {
+            uint8_t idx = pRow[x];
+            const rdColor24* c = &pMap->colors[idx];
+            pOut[0] = c->r; pOut[1] = c->g; pOut[2] = c->b; pOut[3] = idx ? 0xFF : 0x00;
+            pOut += 4;
+            aUsed[idx] = 1;
+        }
+    }
+    texture->k1_rgba_texture_id = std3D_K1_UploadRgbaMipmapped(pRgba, w, h);
+
+    // Glow maps, only if any used color can show up in the glow output
+    if (pMap->lightlevel) {
+        const uint8_t* pLo = pMap->lightlevel;
+        const uint8_t* pHi = pMap->lightlevel + K1_GLOW_ROW_HI * 256;
+        int bAny = 0, bSame = 1;
+        for (int i = 0; i < 256; i++) {
+            if (!aUsed[i]) continue;
+            if (std3D_K1_GlowVisible(&pMap->colors[pLo[i]]) || std3D_K1_GlowVisible(&pMap->colors[pHi[i]])) bAny = 1;
+            if (memcmp(&pMap->colors[pLo[i]], &pMap->colors[pHi[i]], sizeof(rdColor24))) bSame = 0;
+        }
+        if (bAny) {
+            for (int pass = 0; pass < (bSame ? 1 : 2); pass++) {
+                const uint8_t* pRowMap = pass ? pHi : pLo;
+                for (uint32_t y = 0; y < h; y++) {
+                    const uint8_t* pRow = pPixels + (size_t)y * pitch;
+                    uint8_t* pOut = pRgba + (size_t)y * w * 4;
+                    for (uint32_t x = 0; x < w; x++) {
+                        const rdColor24* c = &pMap->colors[pRowMap[pRow[x]]];
+                        pOut[0] = c->r; pOut[1] = c->g; pOut[2] = c->b; pOut[3] = 0xFF;
+                        pOut += 4;
+                    }
+                }
+                GLuint id = std3D_K1_UploadRgbaMipmapped(pRgba, w, h);
+                if (pass) texture->k1_glow_hi_texture_id = id;
+                else texture->k1_glow_lo_texture_id = id;
+            }
+            if (bSame) texture->k1_glow_hi_texture_id = texture->k1_glow_lo_texture_id;
+        }
+    }
+
+    free(pRgba);
+    texture->k1_colormap = pMap;
+    glBindTexture(GL_TEXTURE_2D, blank_tex);
 }
 
 int std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is_alpha_tex, int no_alpha)
@@ -4016,6 +4357,12 @@ int std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is_alph
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     }
+
+    // Added (K1): no converted copy unless the paletted branch makes one
+    texture->k1_rgba_texture_id = 0;
+    texture->k1_glow_lo_texture_id = 0;
+    texture->k1_glow_hi_texture_id = 0;
+    texture->k1_colormap = NULL;
 
     if (vbuf->format.format.is16bit)
     {
@@ -4132,6 +4479,10 @@ int std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is_alph
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, image_8bpp);
 
         texture->pDataDepthConverted = NULL;
+
+        // Added (K1): true-color copy for the filtered path
+        std3D_K1_ConvertPaletted(texture, image_8bpp, vbuf->sdlSurface ? (uint32_t)vbuf->sdlSurface->pitch : width, width, height);
+        glBindTexture(GL_TEXTURE_2D, image_texture);
     }
 
     
@@ -4673,6 +5024,8 @@ void std3D_PurgeTextureEntry(int i) {
 
     rdDDrawSurface* tex = std3D_aLoadedSurfaces[i];
     if (!tex) return;
+
+    std3D_K1_FreeConverted(tex); // Added (K1)
 
     if (tex->pDataDepthConverted != NULL) {
         free(tex->pDataDepthConverted);

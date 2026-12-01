@@ -25,12 +25,18 @@ Launch the app once first so Android creates the `files/` folder.
 
 **CPU requirement.** The native code is compiled for the Cortex-A15 generation (VFPv4 with fused multiply-add, hardware integer divide). It runs on the Tegra K1 and on any newer ARM CPU that can run 32-bit apps (Cortex-A7/A15/A17 and every ARMv8 core with 32-bit support), but not on older Cortex-A9/A8/A5 devices such as Tegra 2/3.
 
-**Rendering test options** (*Setup → Display → Advanced*, all off by default):
+**Rendering options** (*Setup → Display → Advanced*, all off by default):
 - *Single-pass combine*: composites the scene in one pass instead of several. Same image, less memory traffic. Used when bloom and SSAO are off.
 - *10-bit scene color*: stores the scene as RGB10_A2 (still 32 bits per pixel) to reduce banding when gamma is raised. Translucent surfaces look slightly brighter in this mode, because the scene's alpha can't be kept at 2 bits.
 - *Dither final image*: adds a fine ordered dither after gamma. Needs single-pass combine.
 - *Show GPU timings*: shows the GPU time of the scene and post-processing passes, plus frame time, on screen and in `adb logcat` (tag `OpenJKDF2`).
   It also turns on a built-in CPU profiler: three more lines (`CPU logic`, `CPU 3D`, `CPU hud`) break each frame into game logic (sound, AI, physics, COG scripts), 3D work (visibility, lights, level geometry, things, render-list submission), first-person weapon, HUD, composite, presentation, input events and buffer swap. Values are milliseconds per frame, averaged over one second; the log lines start with `k1prof:`.
+- *8-bit glow buffer*: with bloom off, stores the glow buffer at 8 bits per channel.
+- *MSAA alpha to coverage*: with MSAA on, also smooths the edges of see-through textures (grates, fences, railings).
+- *Anisotropic filtering* (Off / 2x / 4x / 8x / 16x): keeps textures sharp at steep angles. Needs *Texture filtering* (Display page) on.
+- *Anti-aliasing (MSAA)* (Off / 2x / 4x): smooths polygon edges. Can't run together with SSAO: turning MSAA on turns SSAO off, and turning SSAO on turns MSAA off.
+
+  With *Texture filtering* on, the world's 256-color textures are converted to true color once when they load, with mipmaps, instead of looking up the palette for every pixel. It looks the same up close and shimmers less in the distance.
 - *Profiling kit*: each CI run also uploads `OpenJKDF2-armeabi-v7a-arm-profiling-kit`, containing the NDK's `simpleperf` with one-click installer and profiling scripts (Windows `.bat`, Mac/Linux `.sh`, or run on the tablet itself) for function-level CPU profiles on a rooted tablet.
 
 **Fork-specific changes**, compared to upstream:

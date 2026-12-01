@@ -49,6 +49,86 @@ uint32_t stdDisplay_NextMenuTexture(void)
     stdDisplay_menuTexRingIdx = (stdDisplay_menuTexRingIdx + 1) % STDDISPLAY_MENU_TEX_RING;
     return stdDisplay_aMenuTexRing[stdDisplay_menuTexRingIdx];
 }
+
+// Added (K1 port): upload only the parts of the menu/HUD buffer that matter.
+// The buffer is split into bands of rows. Index 0 is transparent (the menu
+// shader discards it), so a band that is all 0 now, and was all 0 the last
+// time this ring texture was filled, needs no upload. In-game that leaves just
+// the HUD strips and message lines instead of the whole 2 MB screen.
+#define STDDISPLAY_BAND_ROWS 16
+#define STDDISPLAY_MAX_BANDS 512
+static uint8_t stdDisplay_aBandHasContent[STDDISPLAY_MENU_TEX_RING][STDDISPLAY_MAX_BANDS];
+
+static int stdDisplay_RowsHaveContent(const uint8_t* pRow, uint32_t pitch, uint32_t width, uint32_t rows)
+{
+    for (uint32_t y = 0; y < rows; y++, pRow += pitch) {
+        const uint32_t* p32 = (const uint32_t*)pRow;
+        uint32_t words = width / 4, acc = 0;
+        for (uint32_t i = 0; i < words; i++) {
+            acc |= p32[i];
+            if ((i & 63) == 63 && acc) return 1;
+        }
+        for (uint32_t i = words * 4; i < width; i++) acc |= pRow[i];
+        if (acc) return 1;
+    }
+    return 0;
+}
+
+static void stdDisplay_MarkAllBands(void)
+{
+    memset(stdDisplay_aBandHasContent, 1, sizeof(stdDisplay_aBandHasContent));
+}
+
+void stdDisplay_UploadMenuTexture(void)
+{
+    Video_menuTexId = stdDisplay_NextMenuTexture();
+    glBindTexture(GL_TEXTURE_2D, Video_menuTexId);
+
+    const uint8_t* pPixels = (const uint8_t*)Video_menuBuffer.sdlSurface->pixels;
+    uint32_t pitch = (uint32_t)Video_menuBuffer.sdlSurface->pitch;
+    uint32_t width = Video_menuBuffer.format.width;
+    uint32_t height = Video_menuBuffer.format.height;
+    uint32_t numBands = (height + STDDISPLAY_BAND_ROWS - 1) / STDDISPLAY_BAND_ROWS;
+
+    // Unusual sizes, or no ring: upload everything (the original behaviour)
+    if (!stdDisplay_aMenuTexRing[0] || numBands > STDDISPLAY_MAX_BANDS || (pitch & 3) || ((uintptr_t)pPixels & 3)) {
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RED, GL_UNSIGNED_BYTE, pPixels);
+        return;
+    }
+
+    uint8_t* pHad = stdDisplay_aBandHasContent[stdDisplay_menuTexRingIdx];
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)pitch);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+    uint32_t runStart = 0, runLen = 0;
+    for (uint32_t b = 0; b <= numBands; b++) {
+        int bUpload = 0;
+        if (b < numBands) {
+            uint32_t y0 = b * STDDISPLAY_BAND_ROWS;
+            uint32_t rows = (y0 + STDDISPLAY_BAND_ROWS > height) ? (height - y0) : STDDISPLAY_BAND_ROWS;
+            int bHas = stdDisplay_RowsHaveContent(pPixels + (size_t)y0 * pitch, pitch, width, rows);
+            bUpload = bHas || pHad[b];
+            pHad[b] = (uint8_t)bHas;
+        }
+        if (bUpload) {
+            if (!runLen) runStart = b;
+            runLen++;
+            continue;
+        }
+        if (runLen) {
+            uint32_t y0 = runStart * STDDISPLAY_BAND_ROWS;
+            uint32_t y1 = (runStart + runLen) * STDDISPLAY_BAND_ROWS;
+            if (y1 > height) y1 = height;
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, (GLint)y0, width, (GLsizei)(y1 - y0), GL_RED, GL_UNSIGNED_BYTE,
+                            pPixels + (size_t)y0 * pitch);
+            runLen = 0;
+        }
+    }
+
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+}
 uint32_t Video_overlayTexId = 0;
 rdColor24 stdDisplay_masterPalette[256];
 int Video_bModeSet = 0;
@@ -199,6 +279,7 @@ int stdDisplay_SetMode(unsigned int modeIdx, const void *palette, int paged)
     }
     stdDisplay_menuTexRingIdx = 0;
     Video_menuTexId = stdDisplay_aMenuTexRing[0];
+    stdDisplay_MarkAllBands(); // the new textures hold whatever the buffer had
     
     glGenTextures(1, &Video_overlayTexId);
     glBindTexture(GL_TEXTURE_2D, Video_overlayTexId);

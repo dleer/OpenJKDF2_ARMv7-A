@@ -1,4 +1,5 @@
-#ifdef GL_ARB_texture_gather
+// Added (K1): textureGather is core in GLSL ES 3.10+
+#if defined(GL_ARB_texture_gather) || defined(K1_ES31)
 #define HAS_TEXTUREGATHER
 #endif
 
@@ -43,6 +44,7 @@ vec4 impl_textureGather(sampler2D tex, vec2 uv)
 #define TEX_MODE_BILINEAR 2
 #define TEX_MODE_16BPP 5
 #define TEX_MODE_BILINEAR_16BPP 6
+#define TEX_MODE_K1_RGBA 7 // Added (K1): pre-converted true-color texture
 
 #define D3DBLEND_ONE             (2)
 #define D3DBLEND_SRCALPHA        (5)
@@ -64,6 +66,12 @@ uniform vec4 albedoFactor;
 uniform float displacement_factor;
 uniform float light_mult;
 uniform vec2 iResolution;
+
+// Added (K1): converted textures and MSAA alpha to coverage
+uniform sampler2D texGlowLo;  // glow color at the darkest light-table row
+uniform sampler2D texGlowHi;  // ... and at row 10 (light = 1.0)
+uniform int k1_a2c;           // 1 = MSAA on and alpha to coverage enabled
+uniform vec3 k1_pal0;         // palette color 0 (what transparent texels hold)
 
 // Added: Custom RGB lightsaber rendering.
 uniform int saberRgbEnabled;
@@ -269,7 +277,9 @@ void main(void)
     vec4 sampled_color = vec4(1.0, 1.0, 1.0, 1.0);
     vec4 vertex_color = f_color;
     float index = sampled.r;
-    vec4 palval = texture(worldPalette, vec2(index, 0.5));
+#ifdef K1_ES32
+    float k1_alphaWidth = fwidth(sampled.a); // outside any branch: derivatives need uniform flow
+#endif
     vec4 color_add = vec4(0.0, 0.0, 0.0, 1.0);
     vec4 color_add_emiss = vec4(0.0, 0.0, 0.0, 0.0);
 
@@ -311,7 +321,24 @@ void main(void)
 
         // Add more of the emissive color depending on the darkness of the fragment
         color_add = (lightPalval  * light_mult); // * (1.0 - light)
-        sampled_color = palval;
+        sampled_color = texture(worldPalette, vec2(index, 0.5));
+    }
+    else if (tex_mode == TEX_MODE_K1_RGBA)
+    {
+        // Same result as the bilinear palette path below, from one filtered fetch:
+        // transparency only matters for the alpha blend modes.
+        sampled_color = sampled;
+        if (blend_mode != D3DBLEND_SRCALPHA && blend_mode != D3DBLEND_INVSRCALPHA)
+            sampled_color.a = 1.0;
+
+        // Glow: light-table color for this light level (rows 0..10 cover light 0..1)
+        float glow_t = clamp(clamp(f_light, 0.0, 1.0) * (64.0 / 60.0), 0.0, 1.0);
+        vec3 glow = mix(texture(texGlowLo, adj_texcoords).rgb, texture(texGlowHi, adj_texcoords).rgb, glow_t);
+        color_add = vec4(glow * light_mult, 1.0);
+
+        if (sampled_color.a < 0.01) {
+            discard;
+        }
     }
 #ifdef CAN_BILINEAR_FILTER
     else if (tex_mode == TEX_MODE_BILINEAR)
@@ -409,6 +436,27 @@ if (saberRgbEnabled != 0)
         recolorAmount
     );
 }
+
+#ifdef K1_ES32
+    // Added (K1): alpha to coverage for cut-out textures (grates, fences) under
+    // MSAA. The texture alpha, sharpened to about one pixel, picks how many
+    // samples the fragment covers; the covered samples are drawn opaque with the
+    // edge color un-mixed from palette color 0. Translucent faces are untouched.
+    if (k1_a2c != 0 && tex_mode == TEX_MODE_K1_RGBA && blend_mode == D3DBLEND_SRCALPHA
+        && vertex_color.a > 0.99 && sampled_color.a < 0.999)
+    {
+        float a = sampled_color.a;
+        float sharp = clamp((a - 0.5) / max(k1_alphaWidth, 0.0001) + 0.5, 0.0, 1.0);
+        int covered = int(floor(sharp * float(gl_NumSamples) + 0.5));
+        if (covered <= 0) {
+            discard;
+        }
+        gl_SampleMask[0] = (1 << covered) - 1;
+        main_color.rgb = clamp((main_color.rgb - (1.0 - a) * k1_pal0 * vertex_color.rgb * albedoFactor_copy.rgb) / max(a, 0.05), 0.0, 1.0);
+        main_color.a = 1.0;
+        should_write_normals = 1.0;
+    }
+#endif
 
     fragColor = main_color + effectAdd_color;// + color_add;
 

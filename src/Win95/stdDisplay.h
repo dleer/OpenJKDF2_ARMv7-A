@@ -83,6 +83,7 @@ static int (*stdDisplay_GammaCorrect3)(int a1) = (void*)stdDisplay_GammaCorrect3
 #else
 extern uint32_t Video_menuTexId;
 uint32_t stdDisplay_NextMenuTexture(void); // Added (K1 port)
+void stdDisplay_UploadMenuTexture(void);   // Added (K1 port): rotate the ring, upload changed bands
 
 int stdDisplay_Startup();
 int stdDisplay_VBufferFill(tVBuffer *a2, int fillColor, rdRect *a4);

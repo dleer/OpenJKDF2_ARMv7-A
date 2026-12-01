@@ -1,4 +1,4 @@
-MSGS 130          # <--- DON'T FORGET TO UPDATE THIS COUNT
+MSGS 134          # <--- DON'T FORGET TO UPDATE THIS COUNT
 
 #  "<key>"     <unused number>   "<string>"
 
@@ -59,8 +59,12 @@ MSGS 130          # <--- DON'T FORGET TO UPDATE THIS COUNT
    "GUIEXT_EN_GPU_TIMINGS_HINT"           0 "Show per-pass GPU time and frame time on screen and in the log."
    "GUIEXT_EN_GLOW8"                      0 "8-bit glow buffer"
    "GUIEXT_EN_GLOW8_HINT"                 0 "With bloom off, store the glow buffer at 8 bits per channel (4 fewer bytes per pixel)."
-   "GUIEXT_EN_SKIP_GLOW"                  0 "Skip glow (diagnostic)"
-   "GUIEXT_EN_SKIP_GLOW_HINT"             0 "Measure only: don't write the glow buffer. Lamps and screens lose their glow. Not saved."
+   "GUIEXT_EN_ALPHA_TO_COVERAGE"          0 "MSAA alpha to coverage"
+   "GUIEXT_EN_ALPHA_TO_COVERAGE_HINT"     0 "With MSAA on, also smooth the edges of see-through textures (grates, fences)."
+   "GUIEXT_ANISOTROPY"                    0 "Anisotropic filtering"
+   "GUIEXT_ANISOTROPY_HINT"               0 "Keeps textures sharp at steep angles (needs texture filtering on)."
+   "GUIEXT_MSAA"                          0 "Anti-aliasing (MSAA)"
+   "GUIEXT_MSAA_HINT"                     0 "Smooths polygon edges. Turns SSAO off."
 
 # TWL-only for now
    "GUIEXT_EN_EMISSIVE_TEXTURES"          0 "Enable emissive textures"

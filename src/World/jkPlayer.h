@@ -153,6 +153,9 @@ extern int jkPlayer_bDither;
 extern int jkPlayer_bShowGpuTimings;
 extern int jkPlayer_bGlow8;
 extern int jkPlayer_bSkipGlowDiag;
+extern int jkPlayer_k1Anisotropy;       // Added (K1): 0=off, 1=2x, 2=4x, 3=8x, 4=16x
+extern int jkPlayer_k1Msaa;             // Added (K1): 0=off, 1=2x, 2=4x
+extern int jkPlayer_bK1AlphaToCoverage; // Added (K1): smooth cut-out edges with MSAA
 extern flex_t jkPlayer_gamma;
 extern flex_t jkPlayer_hudScale;
 extern flex_t jkPlayer_crosshairLineWidth;

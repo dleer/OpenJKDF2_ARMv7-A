@@ -111,9 +111,28 @@ GLuint create_shader(const char* shader, GLenum type) {
 #endif
 
 #if defined(TARGET_ANDROID)
-    version = "#version 300 es\n";
+    // Added (K1): use the newest GLSL ES the context offers. 3.10 adds
+    // textureGather (faster palette filtering), 3.20 adds gl_SampleMask
+    // (MSAA alpha to coverage). Shaders test K1_ES31 / K1_ES32.
+    {
+        GLint major = 3, minor = 0;
+        glGetIntegerv(GL_MAJOR_VERSION, &major);
+        glGetIntegerv(GL_MINOR_VERSION, &minor);
+        if (major > 3 || (major == 3 && minor >= 2)) {
+            version = "#version 320 es\n";
+            defines = "#define CAN_BILINEAR_FILTER\n#define K1_ES31\n#define K1_ES32\n";
+        }
+        else if (major == 3 && minor == 1) {
+            version = "#version 310 es\n";
+            defines = "#define CAN_BILINEAR_FILTER\n#define K1_ES31\n";
+        }
+        else {
+            version = "#version 300 es\n";
+            defines = "#define CAN_BILINEAR_FILTER\n";
+        }
+        while (glGetError() != GL_NO_ERROR) {}
+    }
     extensions = "\n";
-    defines = "#define CAN_BILINEAR_FILTER\n";
 #endif
 
 #if defined(TARGET_IOS)

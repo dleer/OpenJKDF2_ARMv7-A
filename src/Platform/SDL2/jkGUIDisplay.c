@@ -12,6 +12,7 @@
 #include "World/jkPlayer.h"
 #include "Win95/Window.h"
 #include "Platform/std3D.h"
+#include "Main/jkStrings.h"
 
 #include "jk.h"
 
@@ -37,6 +38,12 @@ static int slider_images[2] = {JKGUI_BM_SLIDER_BACK, JKGUI_BM_SLIDER_THUMB};
 
 void jkGuiDisplay_FovDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
 void jkGuiDisplay_FramelimitDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
+void jkGuiDisplay_AnisotropyDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
+void jkGuiDisplay_MsaaDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
+
+// Added (K1): value labels for the anisotropy / MSAA sliders
+static char16_t aniso_text[64] = {0};
+static char16_t msaa_text[64] = {0};
 
 static jkGuiElement jkGuiDisplay_aElements[31] = { 
     { ELEMENT_TEXT,        0,            0, NULL,                   3, {0, 410, 640, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
@@ -111,8 +118,13 @@ static jkGuiElement jkGuiDisplay_aElementsAdvanced[22] = {
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_DITHER",             0, {20, 310, 300, 40},  1, 0, "GUIEXT_EN_DITHER_HINT",            0, 0, 0, {0}, 0},
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GPU_TIMINGS",        0, {20, 350, 300, 40},  1, 0, "GUIEXT_EN_GPU_TIMINGS_HINT",       0, 0, 0, {0}, 0},
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GLOW8",              0, {330, 150, 300, 40}, 1, 0, "GUIEXT_EN_GLOW8_HINT",             0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_SKIP_GLOW",          0, {330, 190, 300, 40}, 1, 0, "GUIEXT_EN_SKIP_GLOW_HINT",         0, 0, 0, {0}, 0},
-    
+    // 16: Added (K1): MSAA alpha to coverage, anisotropic filtering, MSAA
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_ALPHA_TO_COVERAGE",  0, {330, 190, 300, 40}, 1, 0, "GUIEXT_EN_ALPHA_TO_COVERAGE_HINT", 0, 0, 0, {0}, 0},
+    { ELEMENT_TEXT,        0,            0, NULL,                           2, {340, 235, 290, 20}, 1, 0, NULL,                               0, 0, 0, {0}, 0},
+    { ELEMENT_SLIDER,      0,            0, (const char*)4,                 0, {330, 255, 290, 30}, 1, 0, "GUIEXT_ANISOTROPY_HINT", jkGuiDisplay_AnisotropyDraw, 0, slider_images, {0}, 0},
+    { ELEMENT_TEXT,        0,            0, NULL,                           2, {340, 295, 290, 20}, 1, 0, NULL,                               0, 0, 0, {0}, 0},
+    { ELEMENT_SLIDER,      0,            0, (const char*)2,                 0, {330, 315, 290, 30}, 1, 0, "GUIEXT_MSAA_HINT",       jkGuiDisplay_MsaaDraw,       0, slider_images, {0}, 0},
+
     { ELEMENT_END,         0,            0, NULL,                   0, {0},                 0, 0, NULL,                        0, 0, 0, {0}, 0},
 };
 
@@ -171,6 +183,42 @@ void jkGuiDisplay_FramelimitDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffe
     jkGuiRend_UpdateAndDrawClickable(&jkGuiDisplay_aElements[19], menu, 1);
 }
 
+// Added (K1): "<label>: <value>" text above a slider
+static void jkGuiDisplay_SetOptionLabel(char16_t* pOut, const char* pKey, const char* pValue)
+{
+    char16_t* pLabel = jkStrings_GetUniStringWithFallback(pKey);
+    char16_t value16[16];
+    stdString_CharToWchar(value16, pValue, 15);
+    value16[15] = 0;
+    jk_snwprintf(pOut, 63, u"%ls: %ls", pLabel, value16);
+}
+
+void jkGuiDisplay_AnisotropyDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw)
+{
+    static const char* aValues[5] = {"Off", "2x", "4x", "8x", "16x"};
+    int idx = jkGuiDisplay_aElementsAdvanced[18].selectedTextEntry;
+    if (idx < 0) idx = 0;
+    if (idx > 4) idx = 4;
+    jkGuiDisplay_SetOptionLabel(aniso_text, "GUIEXT_ANISOTROPY", aValues[idx]);
+    jkGuiDisplay_aElementsAdvanced[17].wstr = aniso_text;
+
+    jkGuiRend_SliderDraw(element, menu, vbuf, redraw);
+    jkGuiRend_UpdateAndDrawClickable(&jkGuiDisplay_aElementsAdvanced[17], menu, 1);
+}
+
+void jkGuiDisplay_MsaaDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw)
+{
+    static const char* aValues[3] = {"Off", "2x", "4x"};
+    int idx = jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry;
+    if (idx < 0) idx = 0;
+    if (idx > 2) idx = 2;
+    jkGuiDisplay_SetOptionLabel(msaa_text, "GUIEXT_MSAA", aValues[idx]);
+    jkGuiDisplay_aElementsAdvanced[19].wstr = msaa_text;
+
+    jkGuiRend_SliderDraw(element, menu, vbuf, redraw);
+    jkGuiRend_UpdateAndDrawClickable(&jkGuiDisplay_aElementsAdvanced[19], menu, 1);
+}
+
 int jkGuiDisplay_ShowAdvanced()
 {
     int v0; // esi
@@ -183,7 +231,11 @@ int jkGuiDisplay_ShowAdvanced()
     jkGuiDisplay_aElementsAdvanced[13].selectedTextEntry = jkPlayer_bDither;
     jkGuiDisplay_aElementsAdvanced[14].selectedTextEntry = jkPlayer_bShowGpuTimings;
     jkGuiDisplay_aElementsAdvanced[15].selectedTextEntry = jkPlayer_bGlow8;
-    jkGuiDisplay_aElementsAdvanced[16].selectedTextEntry = jkPlayer_bSkipGlowDiag;
+    jkGuiDisplay_aElementsAdvanced[16].selectedTextEntry = jkPlayer_bK1AlphaToCoverage;
+    jkGuiDisplay_aElementsAdvanced[17].wstr = aniso_text;
+    jkGuiDisplay_aElementsAdvanced[18].selectedTextEntry = jkPlayer_k1Anisotropy;
+    jkGuiDisplay_aElementsAdvanced[19].wstr = msaa_text;
+    jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry = jkPlayer_k1Msaa;
     
     jkGuiRend_MenuSetReturnKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[7]);
     jkGuiRend_MenuSetEscapeKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[8]);
@@ -202,7 +254,12 @@ int jkGuiDisplay_ShowAdvanced()
             jkPlayer_bDither = jkGuiDisplay_aElementsAdvanced[13].selectedTextEntry;
             jkPlayer_bShowGpuTimings = jkGuiDisplay_aElementsAdvanced[14].selectedTextEntry;
             jkPlayer_bGlow8 = jkGuiDisplay_aElementsAdvanced[15].selectedTextEntry;
-            jkPlayer_bSkipGlowDiag = jkGuiDisplay_aElementsAdvanced[16].selectedTextEntry;
+            jkPlayer_bK1AlphaToCoverage = jkGuiDisplay_aElementsAdvanced[16].selectedTextEntry;
+            jkPlayer_k1Anisotropy = jkGuiDisplay_aElementsAdvanced[18].selectedTextEntry;
+            jkPlayer_k1Msaa = jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry;
+            // MSAA and the current SSAO can't run together; the setting just chosen wins.
+            if (jkPlayer_k1Msaa)
+                jkPlayer_enableSSAO = 0;
 
             std3D_PurgeEntireTextureCache();
 
@@ -256,6 +313,9 @@ continue_menu:
         Window_SetFullscreen(jkGuiDisplay_aElements[13].selectedTextEntry);
         Window_SetHiDpi(jkGuiDisplay_aElements[14].selectedTextEntry);
         jkPlayer_enableTextureFilter = jkGuiDisplay_aElements[15].selectedTextEntry;
+        // Added (K1): SSAO just turned on wins over MSAA (they can't run together)
+        if (jkGuiDisplay_aElements[22].selectedTextEntry && !jkPlayer_enableSSAO)
+            jkPlayer_k1Msaa = 0;
         jkPlayer_enableOrigAspect = jkGuiDisplay_aElements[16].selectedTextEntry;
         jkPlayer_fpslimit = FPS_LIMIT_MIN + jkGuiDisplay_aElements[18].selectedTextEntry;
         jkPlayer_enableVsync = jkGuiDisplay_aElements[20].selectedTextEntry;

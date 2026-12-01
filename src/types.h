@@ -1066,6 +1066,12 @@ typedef struct rdDDrawSurface
     void* pDataDepthConverted;
     int32_t skip_jkgm;
     jkgm_cache_entry_t* cache_entry;
+    // Added (K1): true-color copies of a paletted texture, converted at load with
+    // the colormap below; used by the filtered path instead of palette lookups.
+    uint32_t k1_rgba_texture_id;
+    uint32_t k1_glow_lo_texture_id; // glow (light-table) color at the darkest light rows
+    uint32_t k1_glow_hi_texture_id; // ... and at the brightest row the shader uses
+    void* k1_colormap;
 #endif
 } rdDDrawSurface;
 
