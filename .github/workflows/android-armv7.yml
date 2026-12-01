@@ -87,8 +87,10 @@ jobs:
           # attributes aren't reliable here: lld takes them from the NDK's crt objects.
           OBJDUMP="${{ steps.ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump"
           for so in apk_check/lib/armeabi-v7a/*.so; do
-            "$OBJDUMP" -d "$so" > "$so.dis"
-            echo "== $so: sdiv/udiv=$(grep -cwE 'sdiv|udiv' "$so.dis")  vfma/vfms=$(grep -cE '\bvf(ma|ms)\.' "$so.dis")"
+            # Force decoding of A15-generation instructions: objdump otherwise trusts
+            # the (crt-derived) attributes and prints them as <unknown>.
+            "$OBJDUMP" -d --mattr=+vfp4,+neon,+hwdiv,+hwdiv-arm "$so" > "$so.dis"
+            echo "== $so: sdiv/udiv=$(grep -cwE 'sdiv|udiv' "$so.dis")  vfma/vfms=$(grep -cE '\bvf(ma|ms)\.' "$so.dis")  calls to __aeabi_*div=$(grep -cE 'bl.*<__aeabi_u?idiv' "$so.dis")  unknown=$(grep -c '<unknown>' "$so.dis")"
           done
           if [ "$(grep -cwE 'sdiv|udiv' apk_check/lib/armeabi-v7a/libmain.so.dis)" -eq 0 ] \
              || [ "$(grep -cE '\bvf(ma|ms)\.' apk_check/lib/armeabi-v7a/libmain.so.dis)" -eq 0 ]; then
