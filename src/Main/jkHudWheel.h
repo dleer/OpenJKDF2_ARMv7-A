@@ -28,6 +28,9 @@ int jkHudWheel_IsOpen(void);
 // Draw the weapon models of an open weapon wheel (first-person/POV 3D pass).
 void jkHudWheel_DrawModels(void);
 
+// Full pass for the frame: clear depth, draw the models, flush. Call after the POV weapon.
+void jkHudWheel_DrawModelsPass(void);
+
 // Draw the open wheel (GPU HUD pass).
 void jkHudWheel_Draw(stdFont* pFont);
 

@@ -1,3 +1,4 @@
+#include "Main/jkHudWheel.h" // Added (K1)
 #include "jkGame.h"
 #include "Gameplay/sithOverlayMap.h" // Added: automap visibility
 #include "Platform/k1Prof.h" // Added: K1 CPU profiler
@@ -299,6 +300,9 @@ int jkGame_Update()
 #else
     jkPlayer_DrawPov();
 #endif
+    // Added (K1): weapon wheel models, after the first-person weapon and in any camera
+    // mode (the idle/third-person cameras skip the POV pass)
+    jkHudWheel_DrawModelsPass();
     jkGame_Update_DrawPov = stdPlatform_GetTimeMsec();
     K1Prof_Pop();
 

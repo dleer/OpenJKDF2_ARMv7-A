@@ -36,6 +36,7 @@
 #include "Primitives/rdModel3.h"
 #include "Cog/sithCogParse.h"
 #include "Raster/rdCache.h"
+#include "Engine/rdroid.h"
 #include "General/stdHashtbl.h"
 
 #define JKHUDWHEEL_HOLD_MS      (250)    // hold this long to open a wheel instead of tapping
@@ -639,6 +640,16 @@ static void jkHudWheel_BuildPickupMap(void)
     }
 }
 
+static rdModel3* jkHudWheel_ViewModel(int bin)
+{
+    if (bin <= 0 || bin >= SITHBIN_NUMBINS)
+        return NULL;
+    sithCog* pCog = sithInventory_g_aTypes[bin].cog;
+    if (!pCog || !pCog->pSymbolTable)
+        return NULL;
+    return jkHudWheel_SymbolModel(pCog, "povmodel");
+}
+
 static rdModel3* jkHudWheel_WeaponModel(int bin)
 {
     jkHudWheel_BuildPickupMap();
@@ -725,6 +736,11 @@ static void jkHudWheel_PrepareModel(int slot, rdModel3* pModel, int bHideHands)
             }
         }
     }
+    if (!any && bHideHands) {
+        // Everything matched a hand name: show the whole model instead of nothing
+        jkHudWheel_PrepareModel(slot, pModel, 0);
+        return;
+    }
     rdVector3* pCenter = &jkHudWheel_aCenters[slot];
     if (!any) {
         pCenter->x = pCenter->y = pCenter->z = 0.0f;
@@ -792,6 +808,7 @@ static void jkHudWheel_SetupModels(void)
         int bin = jkHudWheel_aEntries[i];
         rdModel3* pModel = jkHudWheel_WeaponModel(bin);
         int bPickup = (bin > 0 && bin < SITHBIN_NUMBINS && pModel && pModel == jkHudWheel_aPickupModels[bin]);
+        int bViewModel = (pModel && pModel == jkHudWheel_ViewModel(bin)); // fists: the hands ARE the weapon
         stdPlatform_Printf("jkHudWheel: weapon bin %d model %s%s\n", bin, pModel ? pModel->filename : "(none)", bPickup ? " (pickup)" : "");
         if (!pModel)
             continue;
@@ -801,7 +818,7 @@ static void jkHudWheel_SetupModels(void)
             continue;
         }
         jkHudWheel_aModels[i] = pModel;
-        jkHudWheel_PrepareModel(i, pModel, !bPickup);
+        jkHudWheel_PrepareModel(i, pModel, !bPickup && !bViewModel);
     }
 }
 
@@ -888,6 +905,21 @@ void jkHudWheel_DrawModels(void)
         rdModel3_k1numSkipNodes = 0;
     }
     jkHudWheel_bModelsDrawn = 1;
+}
+
+void jkHudWheel_DrawModelsPass(void)
+{
+    if (jkHudWheel_openWheel != JKHUDWHEEL_WEAPONS || !jkHudWheel_GameActive())
+        return;
+    SithCamera* pCam = sithCamera_g_pCurCamera;
+    if (!pCam)
+        return;
+    flex_t savedAmbient = pCam->rdCamera.ambientLight;
+    std3D_ClearZBuffer();
+    rdSetZBufferMethod(RD_ZBUFFER_READ_WRITE);
+    jkHudWheel_DrawModels();
+    rdCache_Flush();
+    rdCamera_SetAmbientLight(&pCam->rdCamera, savedAmbient);
 }
 
 static void jkHudWheel_Rect(int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
@@ -1006,5 +1038,6 @@ void jkHudWheel_FilterStick(int* pStickX, int* pStickY) {}
 int jkHudWheel_IsOpen(void) { return 0; }
 void jkHudWheel_Draw(stdFont* pFont) {}
 void jkHudWheel_DrawModels(void) {}
+void jkHudWheel_DrawModelsPass(void) {}
 
 #endif

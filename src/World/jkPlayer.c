@@ -1136,15 +1136,6 @@ void jkPlayer_DrawPov()
 #endif
         rdSetZBufferMethod(RD_ZBUFFER_READ_WRITE);
 #endif
-
-        // Added (K1): weapon wheel models, in front of everything
-#if defined(SDL2_RENDER)
-        if (jkHudWheel_IsOpen()) {
-            std3D_ClearZBuffer();
-            jkHudWheel_DrawModels();
-            rdCache_Flush();
-        }
-#endif
     }
 }
 
