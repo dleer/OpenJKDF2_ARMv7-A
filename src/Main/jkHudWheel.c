@@ -6,6 +6,7 @@
 #if defined(SDL2_RENDER) && defined(QOL_IMPROVEMENTS)
 
 #include <math.h>
+#include <stdlib.h>
 
 #include "General/stdFont.h"
 #include "General/stdBitmap.h"
@@ -645,15 +646,48 @@ void jkHudWheel_Draw(stdFont* pFont)
         }
     }
 
-    // Centre: wheel title and the picked entry's name on a dark plate
+    // Centre: wheel title and the picked entry's name on a dark plate that never
+    // reaches under a slot. The plate is as wide as the text needs, limited by the
+    // slots whose boxes overlap its rows; the text shrinks if it still doesn't fit.
     static const char* aTitles[JKHUDWHEEL_COUNT] = { "Weapons", "Force powers", "Items" };
+    const char* pTitle = aTitles[jkHudWheel_openWheel];
     const char* pName = (n <= 0) ? "None" : ((jkHudWheel_selected >= 0) ? jkHudWheel_Name(jkHudWheel_aEntries[jkHudWheel_selected], 0) : "");
     if (!pName) pName = "";
-    int plateW = L.radius * 2 - L.box - L.border * 4;
-    if (plateW < 40 * s) plateW = 40 * s;
-    jkHudWheel_Rect(L.cx - plateW / 2, L.cy - L.fontH - 3 * s, plateW, L.fontH * 2 + 6 * s, 0, 0, 0, 0xA0);
-    jkHudWheel_Text(pFont, L.cx, L.cy - L.fontH - s, aTitles[jkHudWheel_openWheel], s);
-    jkHudWheel_Text(pFont, L.cx, L.cy + s, pName, s);
+
+    int ts = s;
+    for (;;)
+    {
+        int lineH = (L.fontH / s) * ts;
+        int pad = 3 * ts;
+        int plateTop = L.cy - lineH - pad;
+        int plateBot = L.cy + lineH + pad;
+
+        // Free half-width between the slots that share the plate's rows
+        int freeHalf = L.W / 2;
+        for (int i = 0; i < n; i++) {
+            int x, y;
+            jkHudWheel_SlotPos(&L, i, n, &x, &y);
+            int half = L.box / 2 + L.border * 2;
+            if (y + half < plateTop || y - half > plateBot)
+                continue;
+            int gap = abs(x - L.cx) - half - 2 * ts;
+            if (gap < freeHalf) freeHalf = gap;
+        }
+
+        int wTitle = pFont ? (int)stdFont_DrawAsciiWidth(pFont, 0, 0, 9999, pTitle, 1, 1.0) * ts : 0;
+        int wName = pFont ? (int)stdFont_DrawAsciiWidth(pFont, 0, 0, 9999, pName, 1, 1.0) * ts : 0;
+        int needHalf = ((wTitle > wName ? wTitle : wName) / 2) + pad * 2;
+
+        if (needHalf <= freeHalf || ts <= 1) {
+            int half = needHalf < freeHalf ? needHalf : freeHalf;
+            if (half < 0) half = needHalf;
+            jkHudWheel_Rect(L.cx - half, plateTop, half * 2, plateBot - plateTop, 0, 0, 0, 0xA0);
+            jkHudWheel_Text(pFont, L.cx, L.cy - lineH - ts, pTitle, ts);
+            jkHudWheel_Text(pFont, L.cx, L.cy + ts, pName, ts);
+            break;
+        }
+        ts--;
+    }
 }
 
 #else // !(SDL2_RENDER && QOL_IMPROVEMENTS)
