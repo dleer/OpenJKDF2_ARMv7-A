@@ -15,6 +15,10 @@ uniform float param1;    // > 0.5: dither
 uniform float param2;    // > 0.5: glow buffer not written (K1 diagnostic)
 uniform float param3;    // gamma
 uniform vec4 clearColor; // window clear color
+// Added (K1): HDR and bloom. x > 0.5: highlight tone curve; y: bloom strength
+// (0 = no bloom); z: curve knee (identity below it).
+uniform sampler2D tex3;  // bloom (half resolution, R11G11B10F)
+uniform vec4 k1Hdr;
 in vec4 f_color;
 in vec2 f_uv;
 in vec3 f_coord;
@@ -34,11 +38,43 @@ float orderedDither(vec2 fragCoord)
     return t + (0.5 / 16.0) - 0.5;                                // -0.47 .. +0.47
 }
 
+// Highlight-only tone curve: identity up to the knee, then a smooth shoulder
+// that approaches 1.0. Applied to the brightest channel and scaled, so hue and
+// saturation are kept instead of bright colors washing out to white.
+vec3 k1Shoulder(vec3 c, float knee)
+{
+    float m = max(c.r, max(c.g, c.b));
+    if (m <= knee) return c;
+    float w = 1.0 - knee;
+    float m2 = knee + w * (1.0 - exp(-(m - knee) / w));
+    return c * (m2 / m);
+}
+
 void main(void)
 {
     vec4 sceneColor = texture(tex, f_uv);
     vec4 emissive = texture(tex2, f_uv);
     vec3 invGamma = vec3(1.0 / param3);
+
+    if (k1Hdr.x > 0.5 || k1Hdr.y > 0.0)
+    {
+        // Added (K1): sum in linear light, add bloom, compress highlights, then gamma
+        float a1 = clamp(sceneColor.a, 0.0, 1.0);
+        vec3 lin = max(sceneColor.rgb, vec3(0.0)) * a1 + clearColor.rgb * (1.0 - a1);
+        float a2 = clamp(emissive.a, 0.0, 1.0);
+        vec3 glow = max(emissive.rgb, vec3(0.0));
+        if (param2 > 0.5) { glow = vec3(0.0); a2 = 1.0; }
+        lin = (lin + glow) * a2;
+        if (k1Hdr.y > 0.0)
+            lin += texture(tex3, f_uv).rgb * k1Hdr.y;
+        if (k1Hdr.x > 0.5)
+            lin = k1Shoulder(lin, k1Hdr.z);
+        vec3 outc = clamp(pow(clamp(lin, 0.0, 1.0), invGamma), 0.0, 1.0);
+        if (param1 > 0.5)
+            outc = clamp(outc + orderedDither(gl_FragCoord.xy) / 255.0, 0.0, 1.0);
+        fragColor = vec4(outc, 1.0);
+        return;
+    }
 
     // pass 1
     vec3 src1 = clamp(pow(max(sceneColor.rgb, vec3(0.0)), invGamma), 0.0, 1.0);

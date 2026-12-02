@@ -149,6 +149,7 @@ extern flex_t jkPlayer_ssaaMultiple;
 extern int jkPlayer_enableSSAO;
 extern int jkPlayer_bSinglePassCombine; // Added: Tegra K1 render options
 extern int jkPlayer_bSceneColor10;
+extern int jkPlayer_bK1Hdr; // Added (K1)
 extern int jkPlayer_bDither;
 extern int jkPlayer_bShowGpuTimings;
 extern int jkPlayer_bGlow8;

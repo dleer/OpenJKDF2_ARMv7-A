@@ -95,6 +95,7 @@ int jkPlayer_bDisableWeaponWaggle = 0;
 int jkPlayer_bSinglePassCombine = 0;
 int jkPlayer_bSceneColor10 = 0;
 int jkPlayer_bDither = 0;
+int jkPlayer_bK1Hdr = 1; // Added (K1): HDR scene (R11G11B10F) + highlight tone curve
 int jkPlayer_bShowGpuTimings = 0;
 int jkPlayer_bGlow8 = 0;
 int jkPlayer_bSkipGlowDiag = 0;
@@ -210,6 +211,7 @@ void jkPlayer_StartupVars()
     sithCvar_RegisterBool("r_singlePassCombine",        0,                          &jkPlayer_bSinglePassCombine,       CVARFLAG_LOCAL);
     sithCvar_RegisterBool("r_sceneColor10bit",          0,                          &jkPlayer_bSceneColor10,            CVARFLAG_LOCAL);
     sithCvar_RegisterBool("r_dither",                   0,                          &jkPlayer_bDither,                  CVARFLAG_LOCAL);
+    sithCvar_RegisterBool("r_k1Hdr",                    1,                          &jkPlayer_bK1Hdr,                   CVARFLAG_LOCAL);
     sithCvar_RegisterBool("r_showGpuTimings",           0,                          &jkPlayer_bShowGpuTimings,          CVARFLAG_LOCAL);
     sithCvar_RegisterBool("r_glow8bit",                 0,                          &jkPlayer_bGlow8,                   CVARFLAG_LOCAL);
     sithCvar_RegisterBool("r_skipGlowDiagnostic",       0,                          &jkPlayer_bSkipGlowDiag,            CVARFLAG_LOCAL);
@@ -268,6 +270,7 @@ void jkPlayer_ResetVars()
     jkPlayer_bSinglePassCombine = 0;
     jkPlayer_bSceneColor10 = 0;
     jkPlayer_bDither = 0;
+    jkPlayer_bK1Hdr = 1;
     jkPlayer_bShowGpuTimings = 0;
     jkPlayer_bGlow8 = 0;
     jkPlayer_bSkipGlowDiag = 0;
@@ -628,6 +631,7 @@ void jkPlayer_WriteConf(char16_t *name)
         stdJSON_SaveBool(ext_fpath, "bSinglePassCombine", jkPlayer_bSinglePassCombine);
         stdJSON_SaveBool(ext_fpath, "bSceneColor10", jkPlayer_bSceneColor10);
         stdJSON_SaveBool(ext_fpath, "bDither", jkPlayer_bDither);
+        stdJSON_SaveBool(ext_fpath, "bK1Hdr", jkPlayer_bK1Hdr);
         stdJSON_SaveBool(ext_fpath, "bShowGpuTimings", jkPlayer_bShowGpuTimings);
         stdJSON_SaveBool(ext_fpath, "bGlow8", jkPlayer_bGlow8);
         stdJSON_SaveInt(ext_fpath, "k1Anisotropy", jkPlayer_k1Anisotropy);
@@ -842,6 +846,7 @@ int jkPlayer_ReadConf(char16_t *name)
         jkPlayer_bSinglePassCombine = stdJSON_GetBool(ext_fpath, "bSinglePassCombine", jkPlayer_bSinglePassCombine);
         jkPlayer_bSceneColor10 = stdJSON_GetBool(ext_fpath, "bSceneColor10", jkPlayer_bSceneColor10);
         jkPlayer_bDither = stdJSON_GetBool(ext_fpath, "bDither", jkPlayer_bDither);
+        jkPlayer_bK1Hdr = stdJSON_GetBool(ext_fpath, "bK1Hdr", jkPlayer_bK1Hdr);
         jkPlayer_bShowGpuTimings = stdJSON_GetBool(ext_fpath, "bShowGpuTimings", jkPlayer_bShowGpuTimings);
         jkPlayer_bGlow8 = stdJSON_GetBool(ext_fpath, "bGlow8", jkPlayer_bGlow8);
         jkPlayer_k1Anisotropy = stdJSON_GetInt(ext_fpath, "k1Anisotropy", jkPlayer_k1Anisotropy);

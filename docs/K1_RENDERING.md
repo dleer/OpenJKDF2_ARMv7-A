@@ -113,7 +113,17 @@ Baseline with filtering on, no MSAA: about 14.3 ms per frame (70 fps, vsync off)
 
 Next targets are render-list submission, the weapon draw, and presentation. Bloom and SSAO are still the original, expensive implementations; cheaper K1-oriented versions are planned (below).
 
-## Planned: HDR lighting and bloom
+## HDR lighting and bloom (build 2o, first stage)
+
+*Implemented:* with *HDR lighting* on (Advanced, needs the single-pass combine, default on), the scene color buffer is R11G11B10F instead of RGBA8/RGB10_A2, so additive effects (saber, bolts, explosions, glows) add up past 1.0 instead of clipping. The combine sums scene and glow in linear light, adds bloom, then applies a highlight-only shoulder (identity below 0.8 of full brightness, applied to the brightest channel so hue and saturation are kept) before gamma and dither. If the driver can't render to R11G11B10F, the buffer falls back to RGBA8 and HDR switches itself off (logged). The multiplayer character preview keeps the old format because it needs scene alpha.
+
+*Bloom* (*Enable Bloom* on the Display page) now runs inside the single-pass combine whenever SSAO is off: a prefilter to half resolution (all of the glow, plus the part of the scene above 0.9 with a soft knee), a dual-filter downsample chain to 1/32 resolution and an additive upsample back, all in R11G11B10F (RGBA16F fallback). About 13 bilinear fetches per output pixel at half resolution and below, replacing the original full-resolution 48-tap blurs and five full-screen blends. With SSAO on, the original composite and bloom are still used.
+
+*Not yet:* lighting above 1.0 from the light model itself (vertex light is still clamped), auto exposure, a bloom strength setting.
+
+*To measure on the device:* `GPU scene` with HDR on vs off (R11G11B10F vs RGB10_A2), `GPU post` with bloom on vs off, and banding in bright gradients (R11G11B10F has fewer bits than RGB10_A2 above half brightness).
+
+## Planned: HDR lighting and bloom (design notes)
 
 The current bloom blurs the 16-bit float glow buffer at full resolution with 48 taps per pixel, then blurs three smaller levels the same way and adds all five layers back with five blended full-screen passes. That is roughly 100 million texture reads and well over 100 MB of memory traffic per 1080p frame, which the K1's shared 14.9 GB/s bus can't afford. It will be replaced by HDR lighting with a cheap bloom.
 

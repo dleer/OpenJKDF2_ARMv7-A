@@ -101,7 +101,7 @@ static jkGuiElement jkGuiDisplay_aElements[31] = {
 
 static jkGuiMenu jkGuiDisplay_menu = { jkGuiDisplay_aElements, 0, 0xFF, 0xE1, 0x0F, 0, 0, jkGui_stdBitmaps, jkGui_stdFonts, 0, 0, "thermloop01.wav", "thrmlpu2.wav", 0, 0, 0, 0, 0, 0 };
 
-static jkGuiElement jkGuiDisplay_aElementsAdvanced[24] = { 
+static jkGuiElement jkGuiDisplay_aElementsAdvanced[25] = { 
     { ELEMENT_TEXT,        0,            0, NULL,                   3, {0, 410, 640, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     { ELEMENT_TEXT,        0,            6, "GUI_SETUP",            3, {20, 20, 600, 40},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     { ELEMENT_TEXTBUTTON,  GUI_GENERAL,  2, "GUI_GENERAL",          3, {20, 80, 120, 40},   1, 0, "GUI_GENERAL_HINT",          0, 0, 0, {0}, 0},
@@ -132,6 +132,8 @@ static jkGuiElement jkGuiDisplay_aElementsAdvanced[24] = {
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GL_NO_ERROR",        0, {330, 320, 300, 34}, 1, 0, "GUIEXT_EN_GL_NO_ERROR_HINT",       0, 0, 0, {0}, 0},
     // 22
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_MENU_INTSCALE",      0, {20, 350, 300, 34},  1, 0, "GUIEXT_EN_MENU_INTSCALE_HINT",     0, 0, 0, {0}, 0},
+    // 23: Added (K1): HDR scene + highlight tone curve
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_K1_HDR",             0, {330, 355, 300, 34}, 1, 0, "GUIEXT_EN_K1_HDR_HINT",            0, 0, 0, {0}, 0},
 
     { ELEMENT_END,         0,            0, NULL,                   0, {0},                 0, 0, NULL,                        0, 0, 0, {0}, 0},
 };
@@ -255,9 +257,13 @@ static void jkGuiDisplay_K1_AdvancedDeps(jkGuiMenu* pMenu)
     jkGuiElement* el = jkGuiDisplay_aElementsAdvanced;
     int bMsaa = el[20].selectedTextEntry > 0;
     int bSsao = jkPlayer_enableSSAO && !bMsaa;         // MSAA turns SSAO off
-    int bSinglePassUsable = !jkPlayer_enableBloom && !bSsao;
+    int bSinglePassUsable = !bSsao;                     // bloom now runs inside the single-pass combine
+    int bSinglePass = bSinglePassUsable && el[11].selectedTextEntry;
+    int bHdr = bSinglePass && el[23].selectedTextEntry;
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[11], bSinglePassUsable);                               // single-pass combine
-    jkGuiDisplay_K1_SetEnabled(pMenu, &el[13], bSinglePassUsable && el[11].selectedTextEntry);   // dither
+    jkGuiDisplay_K1_SetEnabled(pMenu, &el[13], bSinglePass);                                     // dither
+    jkGuiDisplay_K1_SetEnabled(pMenu, &el[23], bSinglePass);                                     // HDR
+    jkGuiDisplay_K1_SetEnabled(pMenu, &el[12], !bHdr);                                           // 10-bit (HDR replaces it)
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[15], !jkPlayer_enableBloom && !bMsaa);                 // 8-bit glow (automatic with MSAA)
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[16], bMsaa);                                           // alpha to coverage
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[18], jkPlayer_enableTextureFilter);                    // anisotropic filtering
@@ -282,8 +288,9 @@ int jkGuiDisplay_ShowAdvanced()
     jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry = jkPlayer_k1Msaa;
     jkGuiDisplay_aElementsAdvanced[21].selectedTextEntry = Window_bGlNoError;
     jkGuiDisplay_aElementsAdvanced[22].selectedTextEntry = Window_bMenuIntegerScale;
+    jkGuiDisplay_aElementsAdvanced[23].selectedTextEntry = jkPlayer_bK1Hdr;
     jkGuiDisplay_menuAdvanced.idkFunc = jkGuiDisplay_K1_AdvancedDeps;
-    for (int i = 11; i <= 21; i++) jkGuiDisplay_aElementsAdvanced[i].enableHover = 0;
+    for (int i = 11; i <= 23; i++) jkGuiDisplay_aElementsAdvanced[i].enableHover = 0;
     jkGuiDisplay_K1_AdvancedDeps(&jkGuiDisplay_menuAdvanced);
     
     jkGuiRend_MenuSetReturnKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[7]);
@@ -308,6 +315,7 @@ int jkGuiDisplay_ShowAdvanced()
             jkPlayer_k1Msaa = jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry;
             Window_SetGlNoError(jkGuiDisplay_aElementsAdvanced[21].selectedTextEntry); // recreates the GL context if changed
             Window_SetMenuIntegerScale(jkGuiDisplay_aElementsAdvanced[22].selectedTextEntry);
+            jkPlayer_bK1Hdr = jkGuiDisplay_aElementsAdvanced[23].selectedTextEntry;
             jkPlayer_K1_SnapHudScale(); // Added (K1)
             // MSAA and the current SSAO can't run together; the setting just chosen wins.
             if (jkPlayer_k1Msaa)

@@ -103,7 +103,11 @@ typedef struct std3DFramebuffer
     int32_t h;
     int bColor10; // Added: tex0 is RGB10_A2 instead of RGBA8
     int bGlow8;   // Added: tex1 (glow) is RGBA8 instead of RGBA16F (bloom off only)
+    int bHdr;     // Added (K1): tex0 is R11G11B10F (HDR scene)
+    int bK1Bloom; // Added (K1): k1Bloom chain in use instead of blur1..4
+    std3DIntermediateFbo k1Bloom[5]; // Added (K1): 1/2 .. 1/32 resolution
 } std3DFramebuffer;
+#define K1_BLOOM_LEVELS 5
 
 GLint std3D_windowFbo = 0;
 std3DFramebuffer std3D_framebuffers[2];
@@ -167,6 +171,9 @@ std3DSimpleTexStage std3D_ssaoMixStage;
 #ifndef GL_RGB10_A2
 #define GL_RGB10_A2 0x8059
 #endif
+#ifndef GL_R11F_G11F_B10F
+#define GL_R11F_G11F_B10F 0x8C3A
+#endif
 #ifndef GL_UNSIGNED_INT_2_10_10_10_REV
 #define GL_UNSIGNED_INT_2_10_10_10_REV 0x8368
 #endif
@@ -198,6 +205,9 @@ static k1_PFNGLCOLORMASKI std3D_k1_glColorMaski = NULL;
 static k1_PFNGLINVALIDATEFRAMEBUFFER std3D_k1_glInvalidateFramebuffer = NULL;
 
 std3DSimpleTexStage std3D_combineStage;
+std3DSimpleTexStage std3D_k1BloomStage;          // Added (K1)
+static int std3D_k1_bBloomReady = 0;
+static GLint std3D_k1_combineHdrLoc = -1;
 static int std3D_k1_bCombineReady = 0;
 static int std3D_K1_SkipGlow(void);
 static GLint std3D_k1_combineClearColorLoc = -1;
@@ -441,7 +451,7 @@ static void std3D_K1_EndFrameTiming(void)
                  jkPlayer_k1Anisotropy == 1 ? " af2" : jkPlayer_k1Anisotropy == 2 ? " af4" : jkPlayer_k1Anisotropy == 3 ? " af8" : jkPlayer_k1Anisotropy >= 4 ? " af16" : "");
         snprintf(tags, sizeof(tags), "%s %s%s%s%s%s%s%s%s",
                  jkPlayer_bSinglePassCombine ? "1pass" : "orig",
-                 (std3D_pFb && std3D_pFb->bColor10) ? "10bit" : "8bit",
+                 (std3D_pFb && std3D_pFb->bHdr) ? "hdr" : ((std3D_pFb && std3D_pFb->bColor10) ? "10bit" : "8bit"),
                  jkPlayer_bDither ? " dither" : "",
                  (std3D_pFb && std3D_pFb->bGlow8) ? " glow8" : "",
                  std3D_K1_SkipGlow() ? " noglow" : "",
@@ -532,11 +542,35 @@ static int std3D_K1_SkipGlow(void)
 #endif
 }
 
+extern int jkGuiBuildMulti_bRendering;
+// Added (K1): HDR scene buffer (R11G11B10F) with the highlight tone curve in the
+// single-pass combine. Not used by the original composite (SSAO) or for the
+// multiplayer character preview, which needs the scene's alpha.
+static int std3D_K1_WantHdr(void)
+{
+#ifdef QOL_IMPROVEMENTS
+    return jkPlayer_bK1Hdr && jkPlayer_bSinglePassCombine && !jkPlayer_enableSSAO && !jkGuiBuildMulti_bRendering;
+#else
+    return 0;
+#endif
+}
+
+// Added (K1): the cheap bloom chain replaces the original bloom whenever the
+// single-pass combine draws the frame (everything but SSAO).
+static int std3D_K1_WantK1Bloom(void)
+{
+#ifdef QOL_IMPROVEMENTS
+    return jkPlayer_enableBloom && jkPlayer_bSinglePassCombine && !jkPlayer_enableSSAO;
+#else
+    return 0;
+#endif
+}
+
 static int std3D_K1_WantSceneColor10(void)
 {
 #ifdef QOL_IMPROVEMENTS
     // Needs glColorMaski (ES 3.2) to hold the 2-bit alpha at 1.0 during the scene.
-    return jkPlayer_bSceneColor10 && std3D_k1_glColorMaski != NULL;
+    return jkPlayer_bSceneColor10 && std3D_k1_glColorMaski != NULL && !std3D_K1_WantHdr();
 #else
     return 0;
 #endif
@@ -724,7 +758,8 @@ static void std3D_K1_UpdateMsaa(int w, int h, int bColor10, int bGlow8)
     std3D_K1_FreeMsaa();
     if (!samples) return;
 
-    GLenum colorFmt = bColor10 ? GL_RGB10_A2 : GL_RGBA8;
+    // bColor10: 0 = RGBA8, 1 = RGB10_A2, 2 = R11G11B10F (HDR)
+    GLenum colorFmt = bColor10 == 2 ? GL_R11F_G11F_B10F : (bColor10 ? GL_RGB10_A2 : GL_RGBA8);
     GLenum glowFmt = bGlow8 ? GL_RGBA8 : GL_RGBA16F;
     int s = std3D_K1_ClampSamples(colorFmt, samples);
     int sGlow = std3D_K1_ClampSamples(glowFmt, s);
@@ -769,7 +804,7 @@ static void std3D_K1_UpdateMsaa(int w, int h, int bColor10, int bGlow8)
     std3D_SetSceneDrawBuffers();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     stdPlatform_Printf("std3D: MSAA %dx scene buffers %dx%d (%s color, %s glow)\n", s, w, h,
-                       bColor10 ? "10-bit" : "8-bit", bGlow8 ? "8-bit" : "FP16");
+                       bColor10 == 2 ? "R11G11B10F" : (bColor10 ? "10-bit" : "8-bit"), bGlow8 ? "8-bit" : "FP16");
 }
 
 static int std3D_K1_SkipGlow(void);
@@ -812,6 +847,33 @@ static void std3D_SetSceneDrawBuffers()
     glDrawBuffers(jkPlayer_enableSSAO ? 4 : (std3D_K1_SkipGlow() ? 1 : 2), bufs);
 }
 
+// Added (K1): one level of the bloom chain: R11G11B10F (32 bits/pixel, float
+// range, filterable), RGBA16F if the driver can't render to it.
+static void std3D_K1_GenBloomLevel(int w, int h, std3DIntermediateFbo* p)
+{
+    memset(p, 0, sizeof(*p));
+    p->w = p->iw = w;
+    p->h = p->ih = h;
+    glGenTextures(1, &p->tex);
+    glBindTexture(GL_TEXTURE_2D, p->tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, w, h, 0, GL_RGB, GL_FLOAT, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenFramebuffers(1, &p->fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, p->fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p->tex, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        glBindTexture(GL_TEXTURE_2D, p->tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, NULL);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p->tex, 0);
+    }
+    glClearColor(0.0, 0.0, 0.0, 1.0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* pFb)
 {
     // Generate the framebuffer
@@ -830,7 +892,10 @@ void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* 
     glBindTexture(GL_TEXTURE_2D, pFb->tex0);
     // Added: optional 10-bit scene color (same 32 bits/pixel, 4x finer steps)
     pFb->bColor10 = std3D_K1_WantSceneColor10();
-    if (pFb->bColor10)
+    pFb->bHdr = std3D_K1_WantHdr();
+    if (pFb->bHdr)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, width, height, 0, GL_RGB, GL_FLOAT, NULL);
+    else if (pFb->bColor10)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB10_A2, width, height, 0, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, NULL);
     else
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
@@ -896,6 +961,16 @@ void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* 
     
     // Bind it to our framebuffer fb
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, pFb->rbo);
+    // Added (K1): if the driver can't render to R11G11B10F, fall back to RGBA8
+    if (pFb->bHdr && glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        stdPlatform_Printf("std3D: R11G11B10F scene buffer not renderable, HDR off\n");
+        pFb->bHdr = 0;
+        jkPlayer_bK1Hdr = 0;
+        glBindTexture(GL_TEXTURE_2D, pFb->tex0);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    }
+    else if (pFb->bHdr)
+        stdPlatform_Printf("std3D: HDR scene buffer (R11G11B10F) %dx%d\n", width, height);
     if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
         stdPlatform_Printf("std3D: ERROR, Framebuffer is incomplete!\n");
 
@@ -912,7 +987,17 @@ void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* 
         pFb->enable_extra |= 2;
     }
 
-    if (jkPlayer_enableBloom)
+    pFb->bK1Bloom = std3D_K1_WantK1Bloom();
+    if (pFb->bK1Bloom)
+    {
+        pFb->enable_extra |= 1;
+        int bw = width / 2, bh = height / 2;
+        for (int i = 0; i < K1_BLOOM_LEVELS; i++) {
+            std3D_K1_GenBloomLevel(bw > 1 ? bw : 1, bh > 1 ? bh : 1, &pFb->k1Bloom[i]);
+            bw /= 2; bh /= 2;
+        }
+    }
+    else if (jkPlayer_enableBloom)
     {
         pFb->enable_extra |= 1;
         std3D_generateIntermediateFbo(width, height, &pFb->blur1, 1);
@@ -959,6 +1044,8 @@ void std3D_deleteFramebuffer(std3DFramebuffer* pFb)
     std3D_deleteIntermediateFbo(&pFb->blur2);
     std3D_deleteIntermediateFbo(&pFb->blur3);
     std3D_deleteIntermediateFbo(&pFb->blur4);
+    for (int i = 0; i < K1_BLOOM_LEVELS; i++) // Added (K1)
+        std3D_deleteIntermediateFbo(&pFb->k1Bloom[i]);
     //std3D_deleteIntermediateFbo(&pFb->blurBlend);
 
     std3D_deleteIntermediateFbo(&pFb->ssaoBlur1);
@@ -1089,6 +1176,8 @@ int init_resources()
     // multi-pass composite is used and the game still starts.
     std3D_k1_bCombineReady = std3D_loadSimpleTexProgram("shaders/combine", &std3D_combineStage);
     std3D_k1_combineClearColorLoc = std3D_k1_bCombineReady ? glGetUniformLocation(std3D_combineStage.program, "clearColor") : -1;
+    std3D_k1_combineHdrLoc = std3D_k1_bCombineReady ? glGetUniformLocation(std3D_combineStage.program, "k1Hdr") : -1;
+    std3D_k1_bBloomReady = std3D_loadSimpleTexProgram("shaders/k1bloom", &std3D_k1BloomStage); // Added (K1)
     if (!std3D_k1_bCombineReady)
         stdPlatform_Printf("std3D: combine shader unavailable, single-pass combine disabled\n");
 
@@ -1428,12 +1517,14 @@ int std3D_StartScene()
         || (!(std3D_pFb->enable_extra & 1) && jkPlayer_enableBloom)
         || (!(std3D_pFb->enable_extra & 2) && jkPlayer_enableSSAO)
         || std3D_pFb->bColor10 != std3D_K1_WantSceneColor10() // Added: scene format option
-        || std3D_pFb->bGlow8 != std3D_K1_WantGlow8())         // Added: glow format option
+        || std3D_pFb->bGlow8 != std3D_K1_WantGlow8()          // Added: glow format option
+        || std3D_pFb->bHdr != std3D_K1_WantHdr()              // Added (K1): HDR scene
+        || std3D_pFb->bK1Bloom != std3D_K1_WantK1Bloom())     // Added (K1): bloom chain
     {
         std3D_deleteFramebuffer(std3D_pFb);
         std3D_generateFramebuffer(tex_w, tex_h, std3D_pFb);
     }
-    std3D_K1_UpdateMsaa(tex_w, tex_h, std3D_pFb->bColor10, std3D_pFb->bGlow8); // Added (K1)
+    std3D_K1_UpdateMsaa(tex_w, tex_h, std3D_pFb->bHdr ? 2 : std3D_pFb->bColor10, std3D_pFb->bGlow8); // Added (K1)
 
     glBindFramebuffer(GL_FRAMEBUFFER, std3D_K1_SceneDrawFbo());
     std3D_SetSceneDrawBuffers(); // so the clear below covers tex2-3 when SSAO was just turned on
@@ -3537,16 +3628,40 @@ static void std3D_DrawSceneFbo_Composite()
     // Added: single-pass combine. Reproduces the two blended texfbo passes below
     // (scene color, then emissive) in one shader at full precision, with an
     // optional ordered dither after gamma. Effects still use the original path.
-    if (jkPlayer_bSinglePassCombine && std3D_k1_bCombineReady && !draw_ssao && !draw_bloom)
+    if (jkPlayer_bSinglePassCombine && std3D_k1_bCombineReady && !draw_ssao
+        && (!draw_bloom || (std3D_pFb->bK1Bloom && std3D_k1_bBloomReady)))
     {
         GLfloat clearColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor); // what the window was just cleared to
+
+        // Added (K1): bloom chain: prefilter to 1/2, down to 1/32, back up additively
+        GLuint bloomTex = 0;
+        float bloomStrength = 0.0f;
+        if (draw_bloom)
+        {
+            std3DIntermediateFbo* L = std3D_pFb->k1Bloom;
+            glDisable(GL_BLEND);
+            std3D_DrawSimpleTex(&std3D_k1BloomStage, &L[0], std3D_pFb->tex0,
+                                std3D_K1_SkipGlow() ? 0 : std3D_pFb->tex1, 0, 0.0, 0.9, 0.25, 0);
+            for (int i = 1; i < K1_BLOOM_LEVELS; i++)
+                std3D_DrawSimpleTex(&std3D_k1BloomStage, &L[i], L[i - 1].tex, 0, 0, 1.0, 0.0, 0.0, 0);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE);
+            for (int i = K1_BLOOM_LEVELS - 2; i >= 0; i--)
+                std3D_DrawSimpleTex(&std3D_k1BloomStage, &L[i], L[i + 1].tex, 0, 0, 2.0, 0.0, 0.0, 0);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            bloomTex = L[0].tex;
+            bloomStrength = 0.6f / (float)K1_BLOOM_LEVELS; // the up pass sums every level
+        }
+
         glUseProgram(std3D_combineStage.program);
         if (std3D_k1_combineClearColorLoc >= 0)
             glUniform4f(std3D_k1_combineClearColorLoc, clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+        if (std3D_k1_combineHdrLoc >= 0)
+            glUniform4f(std3D_k1_combineHdrLoc, std3D_pFb->bHdr ? 1.0f : 0.0f, bloomStrength, 0.8f, 0.0f);
 
         glDisable(GL_BLEND);
-        std3D_DrawSimpleTex(&std3D_combineStage, &std3D_pFb->window, std3D_pFb->tex0, std3D_pFb->tex1, 0,
+        std3D_DrawSimpleTex(&std3D_combineStage, &std3D_pFb->window, std3D_pFb->tex0, std3D_pFb->tex1, bloomTex,
                             jkPlayer_bDither ? 1.0 : 0.0, std3D_K1_SkipGlow() ? 1.0 : 0.0, jkPlayer_gamma, 0);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -3672,7 +3787,7 @@ void std3D_DoTex(rdDDrawSurface* tex, rdTri* tri, int tris_left)
     }
     //if (tex->emissive_factor[0] != 0.0 || tex->emissive_factor[1] != 0.0 || tex->emissive_factor[2] != 0.0)
     //    stdPlatform_Printf("%f %f %f\n", tex->emissive_factor[0], tex->emissive_factor[1], tex->emissive_factor[2]);
-    float emissive_mult = (jkPlayer_enableBloom ? 1.0 : 5.0);
+    float emissive_mult = ((jkPlayer_enableBloom && !(std3D_pFb && std3D_pFb->bK1Bloom)) ? 1.0 : 5.0); // Added (K1): new bloom keeps the base image
     glUniform3f(uniform_emissiveFactor, tex->emissive_factor[0] * emissive_mult, tex->emissive_factor[1] * emissive_mult, tex->emissive_factor[2] * emissive_mult);
     glUniform4f(uniform_albedoFactor, tex->albedo_factor[0], tex->albedo_factor[1], tex->albedo_factor[2], tex->albedo_factor[3]);
     if (tex->displacement_factor) {
