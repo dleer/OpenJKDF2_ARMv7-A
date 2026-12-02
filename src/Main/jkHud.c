@@ -25,6 +25,7 @@
 #include "Gui/jkGUITitle.h"
 #include "Platform/std3D.h"
 #include "World/jkPlayer.h"
+#include "Main/jkHudWheel.h" // Added (K1)
 #include "../jk.h"
 #include "types.h"
 #include "types_enums.h"
@@ -1523,6 +1524,9 @@ LABEL_116:
         }
 #endif
     }
+
+    // Added (K1): weapon / Force / item wheel, on top of the HUD
+    jkHudWheel_Draw(jkHud_pMsgFontSft);
 
 #ifdef SDL2_RENDER
     stdDisplay_VBufferUnlock(Video_pCanvasOverlayMap->pVBuffer);

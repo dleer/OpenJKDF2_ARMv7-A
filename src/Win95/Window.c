@@ -81,6 +81,52 @@ static int Window_k1BackHeld = 0;
 static int Window_k1BackFired = 0;
 static int Window_k1BackEscape = 0;
 static uint64_t Window_k1BackDownMs = 0;
+static int Window_k1BackMapPulse = 0; // stdControl polls left to report KEY_JOY1_B5 as held
+
+// Added (K1): one state machine for every Back source (gamepad Back/View, the Shield
+// Controller's back arrow and the tablet's Back key, which Android delivers as
+// AC_BACK). In menus Back is "go back" at once; in game a tap toggles the map (via
+// the KEY_JOY1_B5 binding) and a hold of 0.7 s opens the pause menu.
+static void Window_K1_BackEvent(int bDown)
+{
+    if (bDown) {
+        if (Window_k1BackHeld)
+            return;
+        Window_k1BackHeld = 1;
+        Window_k1BackFired = 0;
+        Window_k1BackEscape = 0;
+        Window_k1BackDownMs = SDL_GetTicks();
+        if (jkGuiRend_menuNestDepth || jkCutscene_isRendering) {
+            Window_k1BackEscape = 1;
+            Window_k1BackFired = 1;
+        }
+        stdPlatform_Printf("OpenJKDF2Input: Back down (%s)\n", Window_k1BackFired ? "menu: back" : "game");
+    }
+    else {
+        if (Window_k1BackHeld && !Window_k1BackFired) {
+            Window_k1BackMapPulse = 2;
+            stdPlatform_Printf("OpenJKDF2Input: Back tap -> map\n");
+        }
+        Window_k1BackHeld = 0;
+        Window_k1BackEscape = 0;
+    }
+}
+
+// Polled by stdControl each read: -1 = leave KEY_JOY1_B5 alone, else its state.
+int Window_K1_BackMapKey(void)
+{
+    static int bWasPulsing = 0;
+    if (Window_k1BackMapPulse > 0) {
+        Window_k1BackMapPulse--;
+        bWasPulsing = 1;
+        return 1;
+    }
+    if (bWasPulsing) {
+        bWasPulsing = 0;
+        return 0;
+    }
+    return -1;
+}
 int Window_bMenuIntegerScale = 1; // Added (K1): draw 640x480 menus at a whole-number scale
 
 // Added (K1): where the 640x480 menu canvas goes in a window of winW x winH
@@ -1035,8 +1081,9 @@ void Window_SdlUpdate()
                     Window_msg_main_handler(g_hWnd, WM_KEYFIRST, VK_OEM_3, event.key.repeat & 0xFFFF);
                 }
                 else if (event.key.scancode == SDL_SCANCODE_AC_BACK) {
-                    Window_msg_main_handler(g_hWnd, WM_KEYFIRST, VK_ESCAPE, 0);
-                    Window_msg_main_handler(g_hWnd, WM_CHAR, VK_ESCAPE, event.key.repeat & 0xFFFF);
+                    // Added (K1): shared Back handling (menus: back, game: map / hold for pause)
+                    if (!event.key.repeat)
+                        Window_K1_BackEvent(1);
                 }
 
                 //if (!event.key.repeat)
@@ -1112,7 +1159,7 @@ void Window_SdlUpdate()
                     Window_msg_main_handler(g_hWnd, WM_KEYUP, VK_OEM_3, 0);
                 }
                 else if (event.key.scancode == SDL_SCANCODE_AC_BACK) {
-                    Window_msg_main_handler(g_hWnd, WM_KEYUP, VK_ESCAPE, 0);
+                    Window_K1_BackEvent(0); // Added (K1)
                 }
                 //handleKey(&event.key.keysym, WM_KEYUP, 0xc0000001);
 
@@ -1283,16 +1330,7 @@ void Window_SdlUpdate()
                         // Added (K1): Back (Shield controller back arrow / Xbox View) is "back" in
                         // menus, the map in game (via the binding), and a long hold opens the
                         // pause menu, for pads whose Start is missing or taken by the system.
-                        Window_k1BackHeld = event.gbutton.down;
-                        Window_k1BackFired = 0;
-                        Window_k1BackEscape = 0;
-                        if (event.gbutton.down) {
-                            Window_k1BackDownMs = SDL_GetTicks();
-                            if (jkGuiRend_menuNestDepth) {
-                                Window_k1BackEscape = 1;
-                                Window_k1BackFired = 1;
-                            }
-                        }
+                        Window_K1_BackEvent(event.gbutton.down);
                     }
                     else if (jkCutscene_isRendering && event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) { // y
                         Window_msg_main_handler(g_hWnd, WM_KEYFIRST, VK_SPACE, 0);

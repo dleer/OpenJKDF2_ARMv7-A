@@ -1,3 +1,4 @@
+#include "Main/jkHudWheel.h" // Added (K1)
 #include "Platform/stdControl.h"
 
 #include "Devices/sithControl.h"
@@ -818,6 +819,10 @@ void stdControl_ReadGamepad(int idx) {
     int trigL = SDL_GetGamepadAxis(pGamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
     int trigR = SDL_GetGamepadAxis(pGamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
 
+    // Added (K1): an open weapon/Force/item wheel takes the left stick
+    if (idx == 0)
+        jkHudWheel_FilterStick(&stickLX, &stickLY);
+
     stdControl_aAxisStates[(JK_JOYSTICK_AXIS_STRIDE * idx) + 0] = stickLX;
     stdControl_aAxisStates[(JK_JOYSTICK_AXIS_STRIDE * idx) + 1] = stickLY;
     stdControl_aAxisStates[(JK_JOYSTICK_AXIS_STRIDE * idx) + 2] = stickRX;
@@ -861,15 +866,17 @@ void stdControl_ReadGamepad(int idx) {
 
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B1, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_SOUTH) /* button val */, stdControl_curReadTime);
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B2, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_EAST) /* button val */, stdControl_curReadTime);
-    stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B3, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_WEST) /* button val */, stdControl_curReadTime);
-    stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B4, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_NORTH) /* button val */, stdControl_curReadTime);
-    stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B5, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_BACK) /* button val */, stdControl_curReadTime);
+    // Added (K1): X / Y / RB: tap = their binding, hold = Force / weapon / item wheel
+    stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B3, jkHudWheel_FilterButton(JKHUDWHEEL_FORCE, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_WEST)), stdControl_curReadTime);
+    stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B4, jkHudWheel_FilterButton(JKHUDWHEEL_WEAPONS, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_NORTH)), stdControl_curReadTime);
+    // Added (K1): KEY_JOY1_B5 (Back) comes from Window_K1_BackMapKey(): a tap is a map
+    // press, a hold opens the pause menu, so the raw button state isn't reported here.
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B6, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_GUIDE) /* button val */, stdControl_curReadTime);
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B7, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_START) /* button val */, stdControl_curReadTime);
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B8, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_LEFT_STICK) /* button val */, stdControl_curReadTime);
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B9, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_RIGHT_STICK) /* button val */, stdControl_curReadTime);
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B10, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) /* button val */, stdControl_curReadTime);
-    stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B11, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) /* button val */, stdControl_curReadTime);
+    stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B11, jkHudWheel_FilterButton(JKHUDWHEEL_ITEMS, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)), stdControl_curReadTime);
 
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B16, (trigL > 0x2666) /* button val */, stdControl_curReadTime);
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B17, (trigR > 0x2666) /* button val */, stdControl_curReadTime);
@@ -1111,6 +1118,14 @@ void stdControl_ReadControls()
         sithWeapon_controlOptions &= ~0x20;
     }
 #endif
+
+    // Added (K1): Back taps reach the map binding as a short KEY_JOY1_B5 press
+    {
+        extern int Window_K1_BackMapKey(void);
+        int backKey = Window_K1_BackMapKey();
+        if (backKey >= 0)
+            stdControl_UpdateKeyState(KEY_JOY1_B5, backKey, stdControl_curReadTime);
+    }
 
     // Added: fold the on-screen touch pad in before the mouse read -- it feeds
     // look deltas into the same Window_lastXRel/YRel that ReadMouse consumes.

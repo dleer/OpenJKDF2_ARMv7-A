@@ -4268,7 +4268,15 @@ static void std3D_K1_ConvertPaletted(rdDDrawSurface* texture, const uint8_t* pPi
     texture->k1_glow_hi_texture_id = 0;
     texture->k1_colormap = NULL;
 
+    // Fixed (K1): textures are usually uploaded during level load, before the first
+    // frame sets loaded_colormap, so pick the colormap the next frame will use
+    // (same order as std3D_StartScene). Using a stale/NULL map left every
+    // precached texture on the unfiltered, non-mipmapped paletted path.
     rdColormap* pMap = (rdColormap*)loaded_colormap;
+    if (jkGuiBuildMulti_bRendering && rdColormap_pCurMap)
+        pMap = rdColormap_pCurMap;
+    else if (sithWorld_g_pCurrentWorld && sithWorld_g_pCurrentWorld->colormaps)
+        pMap = sithWorld_g_pCurrentWorld->colormaps;
     if (!pMap || !pPixels || !w || !h) return;
 
     uint8_t* pRgba = (uint8_t*)malloc((size_t)w * h * 4);

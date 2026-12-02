@@ -52,6 +52,9 @@ void sithTime_Resume()
     }
 }
 
+// Added (K1): extra game-time scale (1.0 = normal), set by the HUD wheels
+flex32_t sithTime_k1Scale = 1.0f;
+
 // MOTS altered: min/max are variables
 void sithTime_SetFrameTime(int frameTime)
 {
@@ -68,6 +71,10 @@ void sithTime_SetFrameTime(int frameTime)
     if (g_debugmodeFlags & DEBUGFLAG_SLOWMO) {
         sithTime_g_frameTime = (uint32_t)((flex_d_t)sithTime_g_frameTime * 0.2);
     }
+    if (sithTime_k1Scale < 1.0f) { // Added (K1): weapon/Force/item wheel slow motion
+        sithTime_g_frameTime = (uint32_t)((flex_d_t)sithTime_g_frameTime * sithTime_k1Scale);
+        if (sithTime_g_frameTime < 1) sithTime_g_frameTime = 1;
+    }
     sithTime_g_msecGameTime += sithTime_g_frameTime;
 #ifdef MICROSECOND_TIME
     sithTime_deltaUs = Linux_TimeUs() - sithTime_curUsAbsolute;
@@ -82,6 +89,8 @@ void sithTime_SetFrameTime(int frameTime)
     if (g_debugmodeFlags & DEBUGFLAG_SLOWMO) {
         sithTime_deltaUs = (uint64_t)((flex_d_t)sithTime_deltaUs * 0.2);
     }
+    if (sithTime_k1Scale < 1.0f) // Added (K1)
+        sithTime_deltaUs = (uint64_t)((flex_d_t)sithTime_deltaUs * sithTime_k1Scale);
     sithTime_curUsAbsolute = Linux_TimeUs();
     sithTime_g_frameTimeFlex = (flex_d_t)sithTime_deltaUs * 0.001 * 0.001;
 

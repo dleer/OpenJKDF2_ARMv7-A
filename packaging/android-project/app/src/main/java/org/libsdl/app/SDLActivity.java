@@ -1481,6 +1481,25 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 //            Log.v("SDL", "key up: " + keyCode + ", deviceId = " + deviceId + ", source = " + source);
 //        }
 
+        // Added (OpenJKDF2 K1): Back from any non-mouse device (Shield Controller back
+        // arrow, Xbox View, the tablet's own Back key) goes to the game as a single
+        // keyboard key (SDL_SCANCODE_AC_BACK). Some pads don't report Back in their
+        // button mask, so SDL's gamepad mapping never sees it; this path always works.
+        if (keyCode == KeyEvent.KEYCODE_BACK && (source & InputDevice.SOURCE_MOUSE) != InputDevice.SOURCE_MOUSE) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (event.getRepeatCount() == 0) {
+                    InputDevice dev = InputDevice.getDevice(deviceId);
+                    Log.v("OpenJKDF2Input", "Back down from " + (dev != null ? dev.getName() : "?") + " source=0x" + Integer.toHexString(source));
+                    onNativeKeyDown(keyCode);
+                }
+                return true;
+            } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                Log.v("OpenJKDF2Input", "Back up");
+                onNativeKeyUp(keyCode);
+                return true;
+            }
+        }
+
         // Dispatch the different events depending on where they come from
         // Some SOURCE_JOYSTICK, SOURCE_DPAD or SOURCE_GAMEPAD are also SOURCE_KEYBOARD
         // So, we try to process them as JOYSTICK/DPAD/GAMEPAD events first, if that fails we try them as KEYBOARD

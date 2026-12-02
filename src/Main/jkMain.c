@@ -1669,6 +1669,17 @@ void jkMain_FixRes()
         newH = 480*2;
     }
 
+    // Added (K1): with integer scaling, keep the in-game 2D buffer at the window
+    // size. A 960-line buffer stretched to 1080 adds a 1.125x resample on top of
+    // the HUD scale (2 x 1.125 = 2.25x), which made the HUD uneven and jagged.
+    {
+        extern int Window_bMenuIntegerScale;
+        if (Window_bMenuIntegerScale) {
+            newW = Window_xSize;
+            newH = Window_ySize;
+        }
+    }
+
     if (newW > Window_xSize)
     {
         newW = Window_xSize;
@@ -1773,6 +1784,17 @@ int jkMain_SetVideoMode()
     {
         newW = (uint32_t)((flex_t)Window_xSize * ((480.0*2.0)/Window_ySize));
         newH = 480*2;
+    }
+
+    // Added (K1): with integer scaling, keep the in-game 2D buffer at the window
+    // size. A 960-line buffer stretched to 1080 adds a 1.125x resample on top of
+    // the HUD scale (2 x 1.125 = 2.25x), which made the HUD uneven and jagged.
+    {
+        extern int Window_bMenuIntegerScale;
+        if (Window_bMenuIntegerScale) {
+            newW = Window_xSize;
+            newH = Window_ySize;
+        }
     }
 
     if (newW > Window_xSize)

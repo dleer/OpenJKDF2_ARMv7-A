@@ -72,6 +72,7 @@ The menu and overlay buffers are screen-sized: 1920×1080 bytes, about 2 MB each
 The 2D art is drawn for 640×480. At 1080p the natural scale is 2.25×, which makes every fourth source pixel one screen pixel wider or taller than its neighbours: text and HUD edges look uneven and shimmer as things move. With *Integer menu and HUD scaling* on (default):
 
 - menus are drawn at the largest whole-number scale that fits (`Window_GetMenuRect`: 2× = 1280×960 at 1080p, centred), and touch/mouse coordinates use the same rectangle;
+- the in-game 2D buffer (HUD, messages, overlay) is created at the window size instead of 960 lines tall (`stdDisplay_SetMode`, `jkMain_FixRes`). At 1080p the 960-line buffer was stretched by 1.125×, so a 2× HUD actually landed at 2.25× with uneven pixels;
 - the GPU HUD scale (`jkPlayer_hudScale`) is rounded to a whole number when settings are loaded or saved (`jkPlayer_K1_SnapHudScale`), and the full-screen classic HUD path in `std3D_DrawMenu` floors its 2.25× to 2×, including the message text scale.
 
 Each source pixel becomes an exact 2×2 block. Sampling is nearest-neighbour, so this costs nothing extra; the smaller menu quad actually touches ~20% fewer pixels than the full-height one.

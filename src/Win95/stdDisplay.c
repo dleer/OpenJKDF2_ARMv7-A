@@ -240,6 +240,12 @@ int stdDisplay_SetMode(unsigned int modeIdx, const void *palette, int paged)
         newH = 480*2;
     }
 
+    // Added (K1): integer scaling keeps the 2D buffers at the window size (see jkMain_FixRes)
+    if (Window_bMenuIntegerScale) {
+        newW = Window_xSize;
+        newH = Window_ySize;
+    }
+
     if (newW > Window_xSize)
     {
         newW = Window_xSize;
