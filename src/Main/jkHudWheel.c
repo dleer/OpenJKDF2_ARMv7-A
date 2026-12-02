@@ -7,6 +7,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "General/stdFont.h"
 #include "General/stdBitmap.h"
@@ -429,15 +430,61 @@ static rdModel3* jkHudWheel_SymbolModel(sithCog* pCog, const char* pName)
     return &pWorld->aModels[idx];
 }
 
+// Search the loaded models (level, then the static/master templates) for the
+// world model that goes with a first-person model: JK names them with a shared
+// prefix, e.g. bryv.3do (view, with hands) and bry0.3do (the gun on its own, as
+// held in third person and as the pickup), sabv.3do / sab0.3do, and so on.
+static rdModel3* jkHudWheel_FindSibling(rdModel3* pPov)
+{
+    char prefix[32];
+    stdString_SafeStrCopy(prefix, pPov->filename, sizeof(prefix));
+    char* pDot = strrchr(prefix, '.');
+    if (pDot) *pDot = 0;
+    size_t len = strlen(prefix);
+    if (len >= 2 && (prefix[len - 1] == 'v' || prefix[len - 1] == 'V'))
+        prefix[--len] = 0;
+    if (len < 2)
+        return NULL;
+
+    rdModel3* pBest = NULL;
+    int bestRank = 99;
+    SithWorld* aWorlds[2] = { sithWorld_g_pCurrentWorld, sithWorld_g_pStaticWorld };
+    for (int w = 0; w < 2; w++) {
+        SithWorld* pWorld = aWorlds[w];
+        if (!pWorld || !pWorld->aModels)
+            continue;
+        for (uint32_t m = 0; m < pWorld->numModels; m++) {
+            rdModel3* pModel = &pWorld->aModels[m];
+            if (pModel == pPov || __strnicmp(pModel->filename, prefix, len))
+                continue;
+            const char* pRest = pModel->filename + len;
+            if (!pRest[0] || !__strnicmp(pRest, "v.", 2) || !__strnicmp(pRest, "v", 1) && pRest[1] && pRest[1] != '.')
+                continue; // another view model
+            // Prefer <prefix>0 (the gun alone), then any other single-character variant
+            int rank = (pRest[0] == '0' && pRest[1] == '.') ? 0 : (pRest[1] == '.' ? 1 : 2);
+            if (rank < bestRank) {
+                bestRank = rank;
+                pBest = pModel;
+            }
+        }
+    }
+    return pBest;
+}
+
 static rdModel3* jkHudWheel_WeaponModel(int bin)
 {
     sithCog* pCog = sithInventory_g_aTypes[bin].cog;
     if (!pCog || !pCog->pSymbolTable)
         return NULL;
     rdModel3* pModel = jkHudWheel_SymbolModel(pCog, "weaponmesh");
-    if (!pModel)
-        pModel = jkHudWheel_SymbolModel(pCog, "povmodel");
-    return pModel;
+    if (pModel)
+        return pModel;
+    rdModel3* pPov = jkHudWheel_SymbolModel(pCog, "povmodel");
+    if (!pPov)
+        return NULL;
+    pModel = jkHudWheel_FindSibling(pPov);
+    stdPlatform_Printf("jkHudWheel: bin %d view model %s -> %s\n", bin, pPov->filename, pModel ? pModel->filename : "(none, using view model)");
+    return pModel ? pModel : pPov; // fists have only the view model
 }
 
 // Bounding box of the model's own vertices (its origin is the grip, not the middle)
