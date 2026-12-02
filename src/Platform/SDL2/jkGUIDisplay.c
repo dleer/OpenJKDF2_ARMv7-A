@@ -90,8 +90,9 @@ static jkGuiElement jkGuiDisplay_aElements[31] = {
 
     // 27
     // Added (K1): HUD scale is a 1x..4x slider (gamepad friendly, whole numbers)
-    { ELEMENT_TEXT,        0,            0, NULL,                       3, {400, 360, 230, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
-    { ELEMENT_SLIDER,      0,            0, (const char*)3,             0, {390, 380, 245, 30}, 1, 0, NULL, jkGuiDisplay_HudScaleDraw, 0, slider_images, {0}, 0},
+    // The slider track bitmap is ~300 px wide whatever the rect, so the rect must be at least that wide
+    { ELEMENT_TEXT,        0,            0, NULL,                       3, {330, 360, 300, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
+    { ELEMENT_SLIDER,      0,            0, (const char*)3,             0, {320, 380, 320, 30}, 1, 0, NULL, jkGuiDisplay_HudScaleDraw, 0, slider_images, {0}, 0},
 
     { ELEMENT_TEXTBUTTON,  GUI_ADVANCED, 2, "GUI_ADVANCED",               3, {220, 430, 200, 40}, 1, 0, NULL,                        0, 0, 0, {0}, 0},
 

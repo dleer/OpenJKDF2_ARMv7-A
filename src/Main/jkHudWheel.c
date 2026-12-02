@@ -33,6 +33,7 @@
 #include "Primitives/rdVector.h"
 #include "Primitives/rdModel3.h"
 #include "Cog/sithCogParse.h"
+#include "General/stdHashtbl.h"
 
 #define JKHUDWHEEL_HOLD_MS      (250)    // hold this long to open a wheel instead of tapping
 #define JKHUDWHEEL_TIME_SCALE   (0.25f)  // game speed while a wheel is open (single player)
@@ -394,9 +395,20 @@ static rdModel3* jkHudWheel_SymbolModel(sithCog* pCog, const char* pName)
 {
     char name[32];
     stdString_SafeStrCopy(name, pName, sizeof(name));
-    SithCogSymbol* pSym = sithCogParse_GetSymbol(pCog->pSymbolTable, name);
-    if (!pSym)
+
+    // Only the script's table has a hash for lookups; each cog instance keeps a
+    // plain copy (same order) holding its own resolved values.
+    SithCogSymbolTable* pScriptTable = pCog->pScript ? pCog->pScript->pSymbolTable : NULL;
+    if (!pScriptTable || !pScriptTable->pHashtbl)
         return NULL;
+    SithCogSymbol* pScriptSym = (SithCogSymbol*)stdHashtbl_Find(pScriptTable->pHashtbl, name);
+    if (!pScriptSym || pScriptSym < pScriptTable->aSymbols
+        || pScriptSym >= pScriptTable->aSymbols + pScriptTable->numUsedSymbols)
+        return NULL;
+    size_t symIdx = (size_t)(pScriptSym - pScriptTable->aSymbols);
+    SithCogSymbol* pSym = pScriptSym;
+    if (pCog->pSymbolTable && symIdx < pCog->pSymbolTable->numUsedSymbols)
+        pSym = &pCog->pSymbolTable->aSymbols[symIdx];
 
     int idx = -1;
     if (pSym->val.type == SITHCOG_VALUE_INT)
@@ -486,6 +498,7 @@ static void jkHudWheel_SetupModels(void)
     SithThing* pPlayer = jkHudWheel_Player();
     for (int i = 0; i < jkHudWheel_numEntries; i++) {
         rdModel3* pModel = jkHudWheel_WeaponModel(jkHudWheel_aEntries[i]);
+        stdPlatform_Printf("jkHudWheel: weapon bin %d model %s\n", jkHudWheel_aEntries[i], pModel ? pModel->filename : "(none)");
         if (!pModel)
             continue;
         rdThing_NewEntry(&jkHudWheel_aThings[i], pPlayer);
