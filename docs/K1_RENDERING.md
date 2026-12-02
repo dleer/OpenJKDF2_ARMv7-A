@@ -131,6 +131,8 @@ The current bloom blurs the 16-bit float glow buffer at full resolution with 48 
 - **Expected cost:** about 1.5–2.5 ms at 1080p with everything on, against well over 10 ms for the current bloom.
 - **Checks:** profiler zones for bloom and exposure; the same screenshots (dark corridor, bright exterior, saber close-up, explosion) with HDR on and off, to confirm normal-brightness scenes are unchanged; log whether the driver exposes framebuffer fetch (it would allow blending in HDR into a compact format).
 
+**Not useful on the K1:** HDR output to the TV (the K1's HDMI and Android 7 have no HDR10 path; output stays SDR); FP16 scene buffers (double the bandwidth); `mediump` for speed (Kepler has no double-rate FP16 arithmetic; that arrived with the Tegra X1).
+
 ## Planned: ambient occlusion (SAO)
 
 The current SSAO makes the scene pass write two extra full-resolution 16-bit float buffers (normals and positions), computes occlusion at full resolution, blurs it with 42 taps and mixes it in a separate full-screen pass. The extra scene outputs are its biggest cost and the reason it can't run with MSAA. It will be replaced even if the new version is left off.
@@ -150,7 +152,6 @@ The current SSAO makes the scene pass write two extra full-resolution 16-bit flo
 - **Order:** after HDR and bloom. Measured on the device before choosing defaults.
 - **Optional later:** temporal reuse (camera reprojection of the static world) to cut samples, at the cost of faint trails behind moving objects; analytic contact shading under characters (a few spheres per actor evaluated in the scene shader).
 
-**Not useful on the K1:** HDR output to the TV (the K1's HDMI and Android 7 have no HDR10 path; output stays SDR); FP16 scene buffers (double the bandwidth); `mediump` for speed (Kepler has no double-rate FP16 arithmetic; that arrived with the Tegra X1).
 
 ## Reading the profiler
 
