@@ -3565,6 +3565,73 @@ void std3D_DrawSimpleTex(std3DSimpleTexStage* pStage, std3DIntermediateFbo* pFbo
     //glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+// Added (K1): lean full-screen pass for the bloom chain. std3D_DrawSimpleTex
+// re-uploads its quad into a shared stream buffer on every pass; with nine
+// passes per frame the driver serialised on that buffer and the GPU sat idle
+// between passes (~3.9 ms measured for ~1 ms of work). This draws a static
+// unit quad from its own buffers instead.
+static GLuint std3D_k1_quadVbo = 0, std3D_k1_quadIbo = 0;
+static void std3D_K1_DrawQuadPass(std3DSimpleTexStage* pStage, std3DIntermediateFbo* pFbo, GLuint tex, GLuint tex2,
+                                  float p1, float p2, float p3)
+{
+    if (!std3D_k1_quadVbo) {
+        D3DVERTEX v[4];
+        memset(v, 0, sizeof(v));
+        v[0].x = 0.0f; v[0].y = 0.0f; v[0].tu = 0.0f; v[0].tv = 1.0f;
+        v[1].x = 0.0f; v[1].y = 1.0f; v[1].tu = 0.0f; v[1].tv = 0.0f;
+        v[2].x = 1.0f; v[2].y = 1.0f; v[2].tu = 1.0f; v[2].tv = 0.0f;
+        v[3].x = 1.0f; v[3].y = 0.0f; v[3].tu = 1.0f; v[3].tv = 1.0f;
+        for (int i = 0; i < 4; i++) v[i].color = 0xFFFFFFFF;
+        static const GLushort idx[6] = { 1, 0, 2, 0, 3, 2 };
+        glGenBuffers(1, &std3D_k1_quadVbo);
+        glBindBuffer(GL_ARRAY_BUFFER, std3D_k1_quadVbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
+        glGenBuffers(1, &std3D_k1_quadIbo);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, std3D_k1_quadIbo);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(idx), idx, GL_STATIC_DRAW);
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, pFbo->fbo);
+    glViewport(0, 0, pFbo->w, pFbo->h);
+    glUseProgram(pStage->program);
+    static const float mvp[16] = {
+        2.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, -2.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        -1.0f, 1.0f, -1.0f, 1.0f
+    };
+    glUniformMatrix4fv(pStage->uniform_mvp, 1, GL_FALSE, mvp);
+    glUniform2f(pStage->uniform_iResolution, (float)pFbo->iw, (float)pFbo->ih);
+    glUniform1i(pStage->uniform_tex, 0);
+    glUniform1i(pStage->uniform_tex2, 1);
+    glUniform1f(pStage->uniform_param1, p1);
+    glUniform1f(pStage->uniform_param2, p2);
+    glUniform1f(pStage->uniform_param3, p3);
+    glActiveTexture(GL_TEXTURE0 + 1);
+    glBindTexture(GL_TEXTURE_2D, tex2 ? tex2 : blank_tex);
+    glActiveTexture(GL_TEXTURE0 + 0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+
+    glBindBuffer(GL_ARRAY_BUFFER, std3D_k1_quadVbo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, std3D_k1_quadIbo);
+    if (pStage->attribute_coord3d >= 0) {
+        glVertexAttribPointer(pStage->attribute_coord3d, 3, GL_FLOAT, GL_FALSE, sizeof(D3DVERTEX), (GLvoid*)offsetof(D3DVERTEX, x));
+        glEnableVertexAttribArray(pStage->attribute_coord3d);
+    }
+    if (pStage->attribute_v_color >= 0) {
+        glVertexAttribPointer(pStage->attribute_v_color, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(D3DVERTEX), (GLvoid*)offsetof(D3DVERTEX, color));
+        glEnableVertexAttribArray(pStage->attribute_v_color);
+    }
+    if (pStage->attribute_v_uv >= 0) {
+        glVertexAttribPointer(pStage->attribute_v_uv, 2, GL_FLOAT, GL_FALSE, sizeof(D3DVERTEX), (GLvoid*)offsetof(D3DVERTEX, tu));
+        glEnableVertexAttribArray(pStage->attribute_v_uv);
+    }
+    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 0);
+    if (pStage->attribute_v_uv >= 0) glDisableVertexAttribArray(pStage->attribute_v_uv);
+    if (pStage->attribute_v_color >= 0) glDisableVertexAttribArray(pStage->attribute_v_color);
+    if (pStage->attribute_coord3d >= 0) glDisableVertexAttribArray(pStage->attribute_coord3d);
+}
+
 static void std3D_DrawSceneFbo_Composite();
 
 void std3D_DrawSceneFbo()
@@ -3664,17 +3731,18 @@ static void std3D_DrawSceneFbo_Composite()
             std3DIntermediateFbo* L = std3D_pFb->k1Bloom;
             std3DIntermediateFbo* U = std3D_pFb->k1BloomUp;
             glDisable(GL_BLEND);
-            std3D_DrawSimpleTex(&std3D_k1BloomStage, &L[0], std3D_pFb->tex0,
-                                std3D_K1_SkipGlow() ? 0 : std3D_pFb->tex1, 0, 0.0, 0.9, 0.25, 0);
+            glDepthFunc(GL_ALWAYS);
+            std3D_K1_DrawQuadPass(&std3D_k1BloomStage, &L[0], std3D_pFb->tex0,
+                                  std3D_K1_SkipGlow() ? 0 : std3D_pFb->tex1, 0.0f, 0.8f, 0.3f);
             for (int i = 1; i < K1_BLOOM_LEVELS; i++)
-                std3D_DrawSimpleTex(&std3D_k1BloomStage, &L[i], L[i - 1].tex, 0, 0, 1.0, 0.0, 0.0, 0);
+                std3D_K1_DrawQuadPass(&std3D_k1BloomStage, &L[i], L[i - 1].tex, 0, 1.0f, 0.0f, 0.0f);
             // Up: U[i] = L[i] + tent(next coarser), written to separate textures (no float blending)
             for (int i = K1_BLOOM_LEVELS - 2; i >= 0; i--)
-                std3D_DrawSimpleTex(&std3D_k1BloomStage, &U[i], (i == K1_BLOOM_LEVELS - 2) ? L[i + 1].tex : U[i + 1].tex,
-                                    L[i].tex, 0, 2.0, 0.0, 0.0, 0);
+                std3D_K1_DrawQuadPass(&std3D_k1BloomStage, &U[i], (i == K1_BLOOM_LEVELS - 2) ? L[i + 1].tex : U[i + 1].tex,
+                                      L[i].tex, 2.0f, 0.0f, 0.0f);
             bloomTex = U[0].tex;
             std3D_K1_BeginQuery(K1_TQ_COMBINE);
-            bloomStrength = 0.6f / (float)K1_BLOOM_LEVELS; // the up pass sums every level
+            bloomStrength = 1.6f / (float)K1_BLOOM_LEVELS; // the up pass sums every level
         }
 
         glUseProgram(std3D_combineStage.program);
