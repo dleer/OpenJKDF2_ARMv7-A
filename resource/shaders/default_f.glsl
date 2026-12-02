@@ -72,6 +72,7 @@ uniform sampler2D texGlowLo;  // glow color at the darkest light-table row
 uniform sampler2D texGlowHi;  // ... and at row 10 (light = 1.0)
 uniform int k1_a2c;           // 1 = MSAA on and alpha to coverage enabled
 uniform vec3 k1_pal0;         // palette color 0 (what transparent texels hold)
+uniform float k1_hdrLight;    // Added (K1): 1 = HDR scene, vertex light may exceed 1.0 (f_light)
 
 // Added: Custom RGB lightsaber rendering.
 uniform int saberRgbEnabled;
@@ -376,6 +377,10 @@ void main(void)
     }
 
     vec4 main_color = (sampled_color * vertex_color);
+    // Added (K1): HDR lighting. The 8-bit vertex color saturates at 1.0; the float
+    // light level carries the rest (up to 2.0) when overlapping lights add up.
+    if (k1_hdrLight > 0.5 && f_light > 1.0)
+        main_color.rgb *= f_light;
     vec4 effectAdd_color = vec4(colorEffects_add.r, colorEffects_add.g, colorEffects_add.b, 0.0);
     
     main_color *= albedoFactor_copy;

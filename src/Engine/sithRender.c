@@ -2706,7 +2706,7 @@ void sithRender_BuildDynamicLights()
                         sithWorld_g_pCurrentWorld->aVertDynamicLights[idx] += tmpLights[i]->intensity - distCalc * rdCamera_g_pCurCamera->attenuationMax;
 
                     // This vertex is as lit as it can be, stop adding aLights to it
-                    if ( sithWorld_g_pCurrentWorld->aVertDynamicLights[idx] >= 1.0 )
+                    if ( sithWorld_g_pCurrentWorld->aVertDynamicLights[idx] >= rdroid_k1LightCeiling )
                         break;
                 }
                 sithWorld_g_pCurrentWorld->alloc_unk9c[idx] = sithRender_lastRenderTick;

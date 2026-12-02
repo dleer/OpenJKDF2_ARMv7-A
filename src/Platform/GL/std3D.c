@@ -27,6 +27,7 @@
 #include "Main/jkDev.h"
 #include "Gameplay/sithOverlayMap.h" // Added: automap visibility
 #include "Platform/k1Prof.h" // Added: K1 CPU profiler
+#include "Engine/rdroid.h"   // Added (K1): rdroid_k1LightCeiling
 
 #ifdef WIN32
 // Force Optimus/AMD to use non-integrated GPUs by default.
@@ -126,6 +127,7 @@ GLint attribute_coord3d, attribute_v_color, attribute_v_light, attribute_v_uv, a
 GLint uniform_mvp, uniform_tex, uniform_texEmiss, uniform_displacement_map, uniform_tex_mode, uniform_blend_mode, uniform_worldPalette, uniform_worldPaletteLights;
 // Added (K1): converted-texture glow maps, alpha to coverage, palette color 0
 static GLint uniform_k1GlowLo = -1, uniform_k1GlowHi = -1, uniform_k1A2C = -1, uniform_k1Pal0 = -1;
+static GLint uniform_k1HdrLight = -1; // Added (K1): lights above 1.0 (HDR)
 #define TEX_MODE_K1_RGBA 7
 GLint uniform_tint, uniform_filter, uniform_fade, uniform_add, uniform_emissiveFactor, uniform_albedoFactor;
 GLint uniform_light_mult, uniform_displacement_factor, uniform_iResolution;
@@ -1228,6 +1230,7 @@ int init_resources()
     uniform_k1GlowHi = glGetUniformLocation(programDefault, "texGlowHi");
     uniform_k1A2C = glGetUniformLocation(programDefault, "k1_a2c");
     uniform_k1Pal0 = glGetUniformLocation(programDefault, "k1_pal0");
+    uniform_k1HdrLight = glGetUniformLocation(programDefault, "k1_hdrLight");
 
     uniform_saberRgbEnabled = std3D_tryFindUniform(
         programDefault, "saberRgbEnabled"
@@ -1546,6 +1549,9 @@ int std3D_StartScene()
         std3D_generateFramebuffer(tex_w, tex_h, std3D_pFb);
     }
     std3D_K1_UpdateMsaa(tex_w, tex_h, std3D_pFb->bHdr ? 2 : std3D_pFb->bColor10, std3D_pFb->bHdr ? 2 : std3D_pFb->bGlow8); // Added (K1)
+
+    // Added (K1): with the HDR scene buffer, lighting keeps intensities up to 2.0
+    rdroid_k1LightCeiling = std3D_pFb->bHdr ? 2.0f : 1.0f;
 
     glBindFramebuffer(GL_FRAMEBUFFER, std3D_K1_SceneDrawFbo());
     std3D_SetSceneDrawBuffers(); // so the clear below covers tex2-3 when SSAO was just turned on
@@ -3592,6 +3598,11 @@ static void std3D_K1_DrawQuadPass(std3DSimpleTexStage* pStage, std3DIntermediate
     }
 
     glBindFramebuffer(GL_FRAMEBUFFER, pFbo->fbo);
+    // The pass overwrites every pixel: tell the driver the old contents don't matter
+    if (std3D_k1_glInvalidateFramebuffer) {
+        static const GLenum att[1] = { GL_COLOR_ATTACHMENT0 };
+        std3D_k1_glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, att);
+    }
     glViewport(0, 0, pFbo->w, pFbo->h);
     glUseProgram(pStage->program);
     static const float mvp[16] = {
@@ -3742,7 +3753,9 @@ static void std3D_DrawSceneFbo_Composite()
                                       L[i].tex, 2.0f, 0.0f, 0.0f);
             bloomTex = U[0].tex;
             std3D_K1_BeginQuery(K1_TQ_COMBINE);
-            bloomStrength = 1.6f / (float)K1_BLOOM_LEVELS; // the up pass sums every level
+            static const float aBloomScale[5] = { 0.5f, 0.75f, 1.0f, 1.5f, 2.0f }; // Bloom strength setting
+            int bs = jkPlayer_k1BloomStrength < 0 ? 0 : (jkPlayer_k1BloomStrength > 4 ? 4 : jkPlayer_k1BloomStrength);
+            bloomStrength = aBloomScale[bs] * 1.6f / (float)K1_BLOOM_LEVELS; // the up pass sums every level
         }
 
         glUseProgram(std3D_combineStage.program);
@@ -4013,6 +4026,7 @@ void std3D_DrawRenderList()
     if (uniform_k1GlowLo >= 0) glUniform1i(uniform_k1GlowLo, 5);
     if (uniform_k1GlowHi >= 0) glUniform1i(uniform_k1GlowHi, 6);
     if (uniform_k1A2C >= 0) glUniform1i(uniform_k1A2C, (std3D_K1_MsaaActive() && jkPlayer_bK1AlphaToCoverage) ? 1 : 0);
+    if (uniform_k1HdrLight >= 0) glUniform1f(uniform_k1HdrLight, (std3D_pFb && std3D_pFb->bHdr) ? 1.0f : 0.0f);
     if (uniform_k1Pal0 >= 0) {
         const uint8_t* pal0 = (const uint8_t*)worldpal_data;
         glUniform3f(uniform_k1Pal0, pal0[0] / 255.0f, pal0[1] / 255.0f, pal0[2] / 255.0f);

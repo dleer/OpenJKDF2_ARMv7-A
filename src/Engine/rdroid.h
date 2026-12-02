@@ -5,6 +5,8 @@
 #include "types.h"
 #include "globals.h"
 
+extern flex_t rdroid_k1LightCeiling; // Added (K1)
+
 #define rdStartup_ADDR (0x0043A950)
 #define rdShutdown_ADDR (0x0043A990)
 #define rdOpen_ADDR (0x0043A9B0)

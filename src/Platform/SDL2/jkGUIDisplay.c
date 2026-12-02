@@ -41,6 +41,7 @@ void jkGuiDisplay_AnisotropyDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffe
 void jkGuiDisplay_MsaaDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
 
 void jkGuiDisplay_HudScaleDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
+void jkGuiDisplay_BloomDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
 
 // Added (K1): value labels for the anisotropy / MSAA / HUD scale sliders
 static char16_t hud_text[64] = {0};
@@ -101,7 +102,7 @@ static jkGuiElement jkGuiDisplay_aElements[31] = {
 
 static jkGuiMenu jkGuiDisplay_menu = { jkGuiDisplay_aElements, 0, 0xFF, 0xE1, 0x0F, 0, 0, jkGui_stdBitmaps, jkGui_stdFonts, 0, 0, "thermloop01.wav", "thrmlpu2.wav", 0, 0, 0, 0, 0, 0 };
 
-static jkGuiElement jkGuiDisplay_aElementsAdvanced[25] = { 
+static jkGuiElement jkGuiDisplay_aElementsAdvanced[27] = { 
     { ELEMENT_TEXT,        0,            0, NULL,                   3, {0, 410, 640, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     { ELEMENT_TEXT,        0,            6, "GUI_SETUP",            3, {20, 20, 600, 40},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     { ELEMENT_TEXTBUTTON,  GUI_GENERAL,  2, "GUI_GENERAL",          3, {20, 80, 120, 40},   1, 0, "GUI_GENERAL_HINT",          0, 0, 0, {0}, 0},
@@ -114,13 +115,13 @@ static jkGuiElement jkGuiDisplay_aElementsAdvanced[25] = {
     { ELEMENT_TEXTBUTTON, -1,            2, "GUI_CANCEL",           3, {0, 430, 200, 40},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_JKGFXMOD",            0, {20, 140, 300, 34},  1, 0, "GUIEXT_EN_JKGFXMOD_HINT",          0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_TEXTURE_PRECACHE",   0, {20, 175, 300, 34},  1, 0, "GUIEXT_EN_TEXTURE_PRECACHE_HINT",          0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_TEXTURE_PRECACHE",   0, {20, 171, 300, 34},  1, 0, "GUIEXT_EN_TEXTURE_PRECACHE_HINT",          0, 0, 0, {0}, 0},
 
     // 11: Added: Tegra K1 render options (A/B testing)
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_1PASS_COMBINE",      0, {20, 210, 300, 34},  1, 0, "GUIEXT_EN_1PASS_COMBINE_HINT",     0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_SCENE_10BIT",        0, {20, 245, 300, 34},  1, 0, "GUIEXT_EN_SCENE_10BIT_HINT",       0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_DITHER",             0, {20, 280, 300, 34},  1, 0, "GUIEXT_EN_DITHER_HINT",            0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GPU_TIMINGS",        0, {20, 315, 300, 34},  1, 0, "GUIEXT_EN_GPU_TIMINGS_HINT",       0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_1PASS_COMBINE",      0, {20, 202, 300, 34},  1, 0, "GUIEXT_EN_1PASS_COMBINE_HINT",     0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_SCENE_10BIT",        0, {20, 233, 300, 34},  1, 0, "GUIEXT_EN_SCENE_10BIT_HINT",       0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_DITHER",             0, {20, 264, 300, 34},  1, 0, "GUIEXT_EN_DITHER_HINT",            0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GPU_TIMINGS",        0, {20, 295, 300, 34},  1, 0, "GUIEXT_EN_GPU_TIMINGS_HINT",       0, 0, 0, {0}, 0},
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GLOW8",              0, {330, 140, 300, 34}, 1, 0, "GUIEXT_EN_GLOW8_HINT",             0, 0, 0, {0}, 0},
     // 16: Added (K1): MSAA alpha to coverage, anisotropic filtering, MSAA
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_ALPHA_TO_COVERAGE",  0, {330, 175, 300, 34}, 1, 0, "GUIEXT_EN_ALPHA_TO_COVERAGE_HINT", 0, 0, 0, {0}, 0},
@@ -131,9 +132,12 @@ static jkGuiElement jkGuiDisplay_aElementsAdvanced[25] = {
     // 21
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GL_NO_ERROR",        0, {330, 320, 300, 34}, 1, 0, "GUIEXT_EN_GL_NO_ERROR_HINT",       0, 0, 0, {0}, 0},
     // 22
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_MENU_INTSCALE",      0, {20, 350, 300, 34},  1, 0, "GUIEXT_EN_MENU_INTSCALE_HINT",     0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_MENU_INTSCALE",      0, {20, 326, 300, 34},  1, 0, "GUIEXT_EN_MENU_INTSCALE_HINT",     0, 0, 0, {0}, 0},
     // 23: Added (K1): HDR scene + highlight tone curve
     { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_K1_HDR",             0, {330, 355, 300, 34}, 1, 0, "GUIEXT_EN_K1_HDR_HINT",            0, 0, 0, {0}, 0},
+    // 24, 25: Added (K1): bloom strength
+    { ELEMENT_TEXT,        0,            0, NULL,                           2, {20, 362, 300, 20},  1, 0, NULL,                               0, 0, 0, {0}, 0},
+    { ELEMENT_SLIDER,      0,            0, (const char*)4,                 0, {10, 380, 320, 30},  1, 0, "GUIEXT_K1_BLOOM_HINT",   jkGuiDisplay_BloomDraw,      0, slider_images, {0}, 0},
 
     { ELEMENT_END,         0,            0, NULL,                   0, {0},                 0, 0, NULL,                        0, 0, 0, {0}, 0},
 };
@@ -212,6 +216,19 @@ void jkGuiDisplay_HudScaleDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer 
     jkGuiRend_UpdateAndDrawClickable(&jkGuiDisplay_aElements[27], menu, 1);
 }
 
+void jkGuiDisplay_BloomDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw)
+{
+    static const char16_t* aNames[5] = { u"Bloom strength: Subtle", u"Bloom strength: Soft", u"Bloom strength: Medium",
+                                         u"Bloom strength: Strong", u"Bloom strength: Intense" };
+    int idx = jkGuiDisplay_aElementsAdvanced[25].selectedTextEntry;
+    if (idx < 0) idx = 0;
+    if (idx > 4) idx = 4;
+    jkGuiDisplay_aElementsAdvanced[24].wstr = (char16_t*)aNames[idx];
+
+    jkGuiRend_SliderDraw(element, menu, vbuf, redraw);
+    jkGuiRend_UpdateAndDrawClickable(&jkGuiDisplay_aElementsAdvanced[24], menu, 1);
+}
+
 void jkGuiDisplay_AnisotropyDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw)
 {
     static const char* aValues[5] = {"Off", "2x", "4x", "8x", "16x"};
@@ -264,6 +281,7 @@ static void jkGuiDisplay_K1_AdvancedDeps(jkGuiMenu* pMenu)
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[13], bSinglePass);                                     // dither
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[23], bSinglePass);                                     // HDR
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[12], !bHdr);                                           // 10-bit (HDR replaces it)
+    jkGuiDisplay_K1_SetEnabled(pMenu, &el[25], jkPlayer_enableBloom && bSinglePass);             // bloom strength (new bloom only)
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[15], !jkPlayer_enableBloom && !bMsaa);                 // 8-bit glow (automatic with MSAA)
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[16], bMsaa);                                           // alpha to coverage
     jkGuiDisplay_K1_SetEnabled(pMenu, &el[18], jkPlayer_enableTextureFilter);                    // anisotropic filtering
@@ -289,8 +307,10 @@ int jkGuiDisplay_ShowAdvanced()
     jkGuiDisplay_aElementsAdvanced[21].selectedTextEntry = Window_bGlNoError;
     jkGuiDisplay_aElementsAdvanced[22].selectedTextEntry = Window_bMenuIntegerScale;
     jkGuiDisplay_aElementsAdvanced[23].selectedTextEntry = jkPlayer_bK1Hdr;
+    jkGuiDisplay_aElementsAdvanced[24].wstr = (char16_t*)u"Bloom strength";
+    jkGuiDisplay_aElementsAdvanced[25].selectedTextEntry = jkPlayer_k1BloomStrength;
     jkGuiDisplay_menuAdvanced.idkFunc = jkGuiDisplay_K1_AdvancedDeps;
-    for (int i = 11; i <= 23; i++) jkGuiDisplay_aElementsAdvanced[i].enableHover = 0;
+    for (int i = 11; i <= 25; i++) jkGuiDisplay_aElementsAdvanced[i].enableHover = 0;
     jkGuiDisplay_K1_AdvancedDeps(&jkGuiDisplay_menuAdvanced);
     
     jkGuiRend_MenuSetReturnKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[7]);
@@ -316,6 +336,7 @@ int jkGuiDisplay_ShowAdvanced()
             Window_SetGlNoError(jkGuiDisplay_aElementsAdvanced[21].selectedTextEntry); // recreates the GL context if changed
             Window_SetMenuIntegerScale(jkGuiDisplay_aElementsAdvanced[22].selectedTextEntry);
             jkPlayer_bK1Hdr = jkGuiDisplay_aElementsAdvanced[23].selectedTextEntry;
+            jkPlayer_k1BloomStrength = jkGuiDisplay_aElementsAdvanced[25].selectedTextEntry;
             jkPlayer_K1_SnapHudScale(); // Added (K1)
             // MSAA and the current SSAO can't run together; the setting just chosen wins.
             if (jkPlayer_k1Msaa)

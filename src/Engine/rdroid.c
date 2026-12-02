@@ -16,6 +16,9 @@
 // system links + persists it), so it is NOT reset in rdStartup/rdOpen — the user's choice survives
 // soft resets. Only exists on desktop, where the software renderer is compiled in.
 int rdroid_bSoftwareRenderer = 0;
+// Added (K1): highest light intensity the lighting code keeps (1.0 = original clamp).
+// Raised to 2.0 while the HDR scene buffer is active so overlapping lights add up.
+flex_t rdroid_k1LightCeiling = 1.0;
 #endif
 
 int rdStartup(HostServices *p_hs)

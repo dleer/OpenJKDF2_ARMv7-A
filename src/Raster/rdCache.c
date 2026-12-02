@@ -703,9 +703,9 @@ int rdCache_SendFaceListToHardware()
                     vert_lights_iter_cnt = active_6c->numVertices;
                     do
                     {
-                        *iterRedIntense = stdMath_Clamp(stdMath_Clamp(*iterRedIntense + active_6c->extralight, 0.0, 1.0), v148, 1.0) * 255.0;
-                        *iterGreenIntense = stdMath_Clamp(stdMath_Clamp(*iterGreenIntense + active_6c->extralight, 0.0, 1.0), v148, 1.0) * 255.0;
-                        *iterBlueIntense = stdMath_Clamp(stdMath_Clamp(*iterBlueIntense + active_6c->extralight, 0.0, 1.0), v148, 1.0) * 255.0;
+                        *iterRedIntense = stdMath_Clamp(stdMath_Clamp(*iterRedIntense + active_6c->extralight, 0.0, rdroid_k1LightCeiling), v148, rdroid_k1LightCeiling) * 255.0;
+                        *iterGreenIntense = stdMath_Clamp(stdMath_Clamp(*iterGreenIntense + active_6c->extralight, 0.0, rdroid_k1LightCeiling), v148, rdroid_k1LightCeiling) * 255.0;
+                        *iterBlueIntense = stdMath_Clamp(stdMath_Clamp(*iterBlueIntense + active_6c->extralight, 0.0, rdroid_k1LightCeiling), v148, rdroid_k1LightCeiling) * 255.0;
 
                         ++iterRedIntense;
                         ++iterGreenIntense;
@@ -723,8 +723,8 @@ int rdCache_SendFaceListToHardware()
                     {
                         v21 = *vert_lights_iter + active_6c->extralight;
 
-                        v22 = stdMath_Clamp(v21, 0.0, 1.0);
-                        v23 = stdMath_Clamp(v22, v148, 1.0);
+                        v22 = stdMath_Clamp(v21, 0.0, rdroid_k1LightCeiling); // Added (K1): HDR headroom
+                        v23 = stdMath_Clamp(v22, v148, rdroid_k1LightCeiling);
 
                         *vert_lights_iter = v23 * 255.0;
                         ++vert_lights_iter;
@@ -1065,13 +1065,13 @@ solid_tri:
                 v71 = active_6c->numVertices;
                 do
                 {
-                    v73 = stdMath_Clamp(stdMath_Clamp(*iterRedIntense + active_6c->extralight, 0.0, 1.0), v148, 1.0);
+                    v73 = stdMath_Clamp(stdMath_Clamp(*iterRedIntense + active_6c->extralight, 0.0, rdroid_k1LightCeiling), v148, rdroid_k1LightCeiling);
                     *iterRedIntense = v73 * 63.0;
 
-                    v73 = stdMath_Clamp(stdMath_Clamp(*iterGreenIntense + active_6c->extralight, 0.0, 1.0), v148, 1.0);
+                    v73 = stdMath_Clamp(stdMath_Clamp(*iterGreenIntense + active_6c->extralight, 0.0, rdroid_k1LightCeiling), v148, rdroid_k1LightCeiling);
                     *iterGreenIntense = v73 * 63.0;
 
-                    v73 = stdMath_Clamp(stdMath_Clamp(*iterBlueIntense + active_6c->extralight, 0.0, 1.0), v148, 1.0);
+                    v73 = stdMath_Clamp(stdMath_Clamp(*iterBlueIntense + active_6c->extralight, 0.0, rdroid_k1LightCeiling), v148, rdroid_k1LightCeiling);
                     *iterBlueIntense = v73 * 63.0;
 
                     ++iterRedIntense;

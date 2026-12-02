@@ -1,4 +1,4 @@
-MSGS 140          # <--- DON'T FORGET TO UPDATE THIS COUNT
+MSGS 141          # <--- DON'T FORGET TO UPDATE THIS COUNT
 
 #  "<key>"     <unused number>   "<string>"
 
@@ -54,6 +54,7 @@ MSGS 140          # <--- DON'T FORGET TO UPDATE THIS COUNT
    "GUIEXT_EN_SCENE_10BIT"                0 "10-bit scene color"
    "GUIEXT_EN_SCENE_10BIT_HINT"           0 "Store the scene at 10 bits per channel: less banding when gamma is raised."
    "GUIEXT_EN_K1_HDR"                     0 "HDR lighting"
+   "GUIEXT_K1_BLOOM_HINT"                 0 "How strongly glows and bright lights spread (Enable Bloom on the Display page)."
    "GUIEXT_EN_K1_HDR_HINT"                0 "Float scene buffer: bright lights and glows roll off smoothly instead of clipping."
    "GUIEXT_EN_DITHER"                     0 "Dither final image"
    "GUIEXT_EN_DITHER_HINT"                0 "Dither after gamma to hide banding. Needs single-pass combine."

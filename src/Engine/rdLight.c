@@ -116,7 +116,7 @@ flex_t rdLight_CalcVertexIntensities(rdLight **apLights, rdVector3 *aLightPos,
                 if ( lightMagnitude > 0.0 )
                     *outLights += (light->intensity - len * scalar) * lightMagnitude;
             }
-            if ( *outLights >= 1.0 )
+            if ( *outLights >= rdroid_k1LightCeiling )
                 break;
             ++meshLightIter;
         }
@@ -167,7 +167,7 @@ flex_t rdLight_CalcVertexIntensities(rdLight **apLights, rdVector3 *aLightPos,
                     if ( lightMagnitude > 0.0 )
                         *outLights += (light->intensity - len * scalar) * lightMagnitude;
                 }
-                if ( *outLights >= 1.0 )
+                if ( *outLights >= rdroid_k1LightCeiling )
                     break;
                 ++meshLightIter;
             }
@@ -236,10 +236,10 @@ flex_t rdLight_CalcVertexIntensities(rdLight **apLights, rdVector3 *aLightPos,
                 }
             }
 
-            if (*outLights > 1.0) {
-                *outLights = 1.0;
+            if (*outLights > rdroid_k1LightCeiling) {
+                *outLights = rdroid_k1LightCeiling;
             }
-            if (*outLights == 1.0) break;
+            if (*outLights == rdroid_k1LightCeiling) break;
             meshLightIter++;
             aVertexNormal++;
             lightDirIter++;

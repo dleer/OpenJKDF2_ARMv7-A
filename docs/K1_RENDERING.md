@@ -121,7 +121,11 @@ Next targets are render-list submission, the weapon draw, and presentation. Bloo
 
 *Measured (build 2o, 1920×1200, first area):* R11G11B10F scene cost the same as RGB10_A2 (GPU scene 7.8 vs 7.8 ms, and 10.3 vs 10.5 in a heavier view), so HDR range is free on the K1. The first bloom version cost ~5.4 ms of post (7.8–8.4 vs 2.4–3.3 ms without), and the FP16 glow buffer it needs added ~0.9 ms of scene time. Build 2p cuts both: glow in R11G11B10F when HDR is on (half the bytes of FP16), the prefilter reads the full-resolution scene once per output pixel instead of four times, and the upsample writes separate textures instead of float-blending in place. The profiler now shows bloom separately (`post X(bl Y)`).
 
-*Not yet:* lighting above 1.0 from the light model itself (vertex light is still clamped), auto exposure, a bloom strength setting.
+*HDR lights (build 2r):* with the HDR buffer active, the lighting code keeps intensities up to 2.0 instead of clamping at 1.0 (`rdroid_k1LightCeiling`, set per frame in `std3D_StartScene`): dynamic lights summed per world vertex (`sithRender`), static + dynamic light in clipping (`rdPrimit3`), model vertex lighting (`rdLight`) and the final scaling in `rdCache`. The 8-bit vertex color still saturates at 1.0, so the float light level (`lightLevel`/`f_light`) carries the rest and the scene shader multiplies by it when it exceeds 1.0. Areas lit by several lights, or a static light plus a saber, blaster bolt or explosion, now get brighter than the texture's own color and are rolled off by the highlight curve. With HDR off the ceiling stays 1.0 and nothing changes.
+
+*Bloom strength* (Advanced): Subtle / Soft / Medium / Strong / Intense = 0.5× to 2× (default Medium). Measured cost of the bloom chain: ~3.8 ms at 1920×1200 even after moving it to a static quad, so the cost isn't buffer uploads; build 2r also tells the driver each target's old contents can be discarded. If it stays at ~3.8 ms the next test is fewer levels (cost may be per pass rather than per pixel).
+
+*Not yet:* auto exposure.
 
 *To measure on the device:* `GPU scene` with HDR on vs off (R11G11B10F vs RGB10_A2), `GPU post` with bloom on vs off, and banding in bright gradients (R11G11B10F has fewer bits than RGB10_A2 above half brightness).
 

@@ -1,3 +1,4 @@
+#include "Engine/rdroid.h" // Added (K1): rdroid_k1LightCeiling
 #include "rdPrimit3.h"
 
 #include "Raster/rdFace.h"
@@ -272,9 +273,9 @@ LABEL_25:
                                 {
                                     v45 = 0.0;
                                 }
-                                else if ( v45 > 1.0 )
+                                else if ( v45 > rdroid_k1LightCeiling )
                                 {
-                                    v45 = 1.0;
+                                    v45 = rdroid_k1LightCeiling;
                                 }
                                 ++v41;
                                 *lightIter = v45;
@@ -307,9 +308,9 @@ LABEL_25:
                             {
                                 v51 = 0.0;
                             }
-                            else if ( v48[v49] > 1.0 )
+                            else if ( v48[v49] > rdroid_k1LightCeiling )
                             {
-                                v51 = 1.0;
+                                v51 = rdroid_k1LightCeiling;
                             }
                             else
                             {
@@ -411,9 +412,9 @@ LABEL_25:
                                 {
                                     v62 = 0.0;
                                 }
-                                else if ( v62 > 1.0 )
+                                else if ( v62 > rdroid_k1LightCeiling )
                                 {
-                                    v62 = 1.0;
+                                    v62 = rdroid_k1LightCeiling;
                                 }
                                 ++v56;
                                 ++v58;
@@ -446,9 +447,9 @@ LABEL_25:
                             {
                                 v69 = 0.0;
                             }
-                            else if ( v89[v66] > 1.0 )
+                            else if ( v89[v66] > rdroid_k1LightCeiling )
                             {
-                                v69 = 1.0;
+                                v69 = rdroid_k1LightCeiling;
                             }
                             else
                             {
@@ -691,9 +692,9 @@ LABEL_19:
                                 {
                                     v39 = 0.0;
                                 }
-                                else if ( v39 > 1.0 )
+                                else if ( v39 > rdroid_k1LightCeiling )
                                 {
-                                    v39 = 1.0;
+                                    v39 = rdroid_k1LightCeiling;
                                 }
                                 *(lightIter++) = v39;
                                 ++v36;
@@ -723,9 +724,9 @@ LABEL_19:
                             {
                                 v45 = 0.0;
                             }
-                            else if ( *v44 > 1.0 )
+                            else if ( *v44 > rdroid_k1LightCeiling )
                             {
-                                v45 = 1.0;
+                                v45 = rdroid_k1LightCeiling;
                             }
                             else
                             {
@@ -783,9 +784,9 @@ LABEL_19:
                             {
                                 v55 = 0.0;
                             }
-                            else if ( v55 > 1.0 )
+                            else if ( v55 > rdroid_k1LightCeiling )
                             {
-                                v55 = 1.0;
+                                v55 = rdroid_k1LightCeiling;
                             }
                             ++v52;
                             ++v53;
@@ -822,9 +823,9 @@ LABEL_19:
                         {
                             v62 = 0.0;
                         }
-                        else if ( *v61 > 1.0 )
+                        else if ( *v61 > rdroid_k1LightCeiling )
                         {
-                            v62 = 1.0;
+                            v62 = rdroid_k1LightCeiling;
                         }
                         else
                         {
@@ -1061,24 +1062,24 @@ void rdPrimit3_NoClipFaceRGB
                     if (fVar12 < 0.0) {
                         fVar12 = 0.0;
                     }
-                    else if (fVar12 > 1.0) {
-                        fVar12 = 1.0;
+                    else if (fVar12 > rdroid_k1LightCeiling) {
+                        fVar12 = rdroid_k1LightCeiling;
                     }
                     *pfVar6 = fVar12;
                     fVar12 = pfVar7[*piVar14] + pfVar8[*piVar14];
                     if (fVar12 < 0.0) {
                         fVar12 = 0.0;
                     }
-                    else if (fVar12 > 1.0) {
-                        fVar12 = 1.0;
+                    else if (fVar12 > rdroid_k1LightCeiling) {
+                        fVar12 = rdroid_k1LightCeiling;
                     }
                     *pfVar5 = fVar12;
                     fVar12 = pfVar10[*piVar14] + pfVar8[*piVar14];
                     if (fVar12 < 0.0) {
                         fVar12 = 0.0;
                     }
-                    else if (fVar12 > 1.0) {
-                        fVar12 = 1.0;
+                    else if (fVar12 > rdroid_k1LightCeiling) {
+                        fVar12 = rdroid_k1LightCeiling;
                     }
                     prVar18 = prVar18 + 1;
                     *blueIter = fVar12;
@@ -1120,9 +1121,9 @@ void rdPrimit3_NoClipFaceRGB
                     _vertexDst->aVertices[i] = _vertexSrc->aVertices[vtxIdx];
                     _vertexDst->aTexVerticies[i] = _vertexSrc->aTexVerticies[uvIdx];
                     rdVector_Add2Acc(&_vertexDst->aTexVerticies[i], idkIn);
-                    _vertexDst->paRedIntensities[i] = stdMath_Clamp(_vertexSrc->paRedIntensities[vtxIdx] + _vertexSrc->paDynamicLight[vtxIdx], 0.0, 1.0);
-                    _vertexDst->paGreenIntensities[i] = stdMath_Clamp(_vertexSrc->paGreenIntensities[vtxIdx] + _vertexSrc->paDynamicLight[vtxIdx], 0.0, 1.0);
-                    _vertexDst->paBlueIntensities[i] = stdMath_Clamp(_vertexSrc->paBlueIntensities[vtxIdx] + _vertexSrc->paDynamicLight[vtxIdx], 0.0, 1.0);
+                    _vertexDst->paRedIntensities[i] = stdMath_Clamp(_vertexSrc->paRedIntensities[vtxIdx] + _vertexSrc->paDynamicLight[vtxIdx], 0.0, rdroid_k1LightCeiling);
+                    _vertexDst->paGreenIntensities[i] = stdMath_Clamp(_vertexSrc->paGreenIntensities[vtxIdx] + _vertexSrc->paDynamicLight[vtxIdx], 0.0, rdroid_k1LightCeiling);
+                    _vertexDst->paBlueIntensities[i] = stdMath_Clamp(_vertexSrc->paBlueIntensities[vtxIdx] + _vertexSrc->paDynamicLight[vtxIdx], 0.0, rdroid_k1LightCeiling);
                 }
 
                 _vertexDst->numVertices = _vertexSrc->numVertices;
@@ -1287,8 +1288,8 @@ rdPrimit3_ClipFaceRGB
                     if (fVar14 < 0.0) {
                         fVar14 = 0.0;
                     }
-                    else if (fVar14 > 1.0) {
-                        fVar14 = 1.0;
+                    else if (fVar14 > rdroid_k1LightCeiling) {
+                        fVar14 = rdroid_k1LightCeiling;
                     }
                     pfVar2 = (flex_t *)(iVar20 + (intptr_t)piVar17);
                     *(flex_t *)((intptr_t)pfVar2 + ((intptr_t)pfVar11 - (intptr_t)pfVar10)) = fVar14;
@@ -1296,16 +1297,16 @@ rdPrimit3_ClipFaceRGB
                     if (fVar14 < 0.0) {
                         fVar14 = 0.0;
                     }
-                    else if (fVar14 > 1.0) {
-                        fVar14 = 1.0;
+                    else if (fVar14 > rdroid_k1LightCeiling) {
+                        fVar14 = rdroid_k1LightCeiling;
                     }
                     *pfVar2 = fVar14;
                     fVar14 = pfVar8[iVar12] + pfVar6[iVar12];
                     if (fVar14 < 0.0) {
                         fVar14 = 0.0;
                     }
-                    else if (fVar14 > 1.0) {
-                        fVar14 = 1.0;
+                    else if (fVar14 > rdroid_k1LightCeiling) {
+                        fVar14 = rdroid_k1LightCeiling;
                     }
                     prVar19 = prVar19 + 1;
                     *(flex_t *)(iVar22 + (intptr_t)piVar17) = fVar14;
@@ -1410,8 +1411,8 @@ rdPrimit3_ClipFaceRGB
                         if (fVar14 < 0.0) {
                             fVar14 = 0.0;
                         }
-                        else if (fVar14 > 1.0) {
-                            fVar14 = 1.0;
+                        else if (fVar14 > rdroid_k1LightCeiling) {
+                            fVar14 = rdroid_k1LightCeiling;
                         }
                         *redIter = fVar14;
 
@@ -1419,16 +1420,16 @@ rdPrimit3_ClipFaceRGB
                         if (fVar14 < 0.0) {
                             fVar14 = 0.0;
                         }
-                        else if (fVar14 > 1.0) {
-                            fVar14 = 1.0;
+                        else if (fVar14 > rdroid_k1LightCeiling) {
+                            fVar14 = rdroid_k1LightCeiling;
                         }
                         *greenIter = fVar14;
                         fVar14 = pfVar8[iVar12] + pfVar5[iVar12];
                         if (fVar14 < 0.0) {
                             fVar14 = 0.0;
                         }
-                        else if (fVar14 > 1.0) {
-                            fVar14 = 1.0;
+                        else if (fVar14 > rdroid_k1LightCeiling) {
+                            fVar14 = rdroid_k1LightCeiling;
                         }
                         local_18++;
                         *blueIter = fVar14;
@@ -1613,9 +1614,9 @@ void rdPrimit3_ClipFaceRGBLevel
                     iVar12 = *piVar18;
                     prVar1 = prVar7 + iVar12;
                     rdVector_Copy3(prVar20, prVar1);
-                    *redIter = stdMath_Clamp(idxInfo->paRedIntensities[idxIter] + pfVar9[iVar12], 0.0, 1.0);
-                    *greenIter = stdMath_Clamp(idxInfo->paGreenIntensities[idxIter] + pfVar9[iVar12], 0.0, 1.0);
-                    *blueIter = stdMath_Clamp(idxInfo->paBlueIntensities[idxIter] + pfVar9[iVar12], 0.0, 1.0);
+                    *redIter = stdMath_Clamp(idxInfo->paRedIntensities[idxIter] + pfVar9[iVar12], 0.0, rdroid_k1LightCeiling);
+                    *greenIter = stdMath_Clamp(idxInfo->paGreenIntensities[idxIter] + pfVar9[iVar12], 0.0, rdroid_k1LightCeiling);
+                    *blueIter = stdMath_Clamp(idxInfo->paBlueIntensities[idxIter] + pfVar9[iVar12], 0.0, rdroid_k1LightCeiling);
                     prVar20++;
                     piVar18++;
 
@@ -1695,9 +1696,9 @@ void rdPrimit3_ClipFaceRGBLevel
                         iVar13 = *piVar18;
                         prVar17->x = prVar5[iVar13].x + idkIn->x;
                         prVar17->y = prVar5[iVar13].y + idkIn->y;
-                        *redIter = stdMath_Clamp(pfVar9[iVar12] + idxInfo->paRedIntensities[idxIter], 0.0, 1.0);
-                        *greenIter = stdMath_Clamp(pfVar9[iVar12] + idxInfo->paGreenIntensities[idxIter], 0.0, 1.0);
-                        *blueIter = stdMath_Clamp(pfVar9[iVar12] + idxInfo->paBlueIntensities[idxIter], 0.0, 1.0);
+                        *redIter = stdMath_Clamp(pfVar9[iVar12] + idxInfo->paRedIntensities[idxIter], 0.0, rdroid_k1LightCeiling);
+                        *greenIter = stdMath_Clamp(pfVar9[iVar12] + idxInfo->paGreenIntensities[idxIter], 0.0, rdroid_k1LightCeiling);
+                        *blueIter = stdMath_Clamp(pfVar9[iVar12] + idxInfo->paBlueIntensities[idxIter], 0.0, rdroid_k1LightCeiling);
 
                         local_10++;
                         prVar17++;
