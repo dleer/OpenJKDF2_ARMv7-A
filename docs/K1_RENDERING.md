@@ -119,6 +119,8 @@ Next targets are render-list submission, the weapon draw, and presentation. Bloo
 
 *Bloom* (*Enable Bloom* on the Display page) now runs inside the single-pass combine whenever SSAO is off: a prefilter to half resolution (all of the glow, plus the part of the scene above 0.9 with a soft knee), a dual-filter downsample chain to 1/32 resolution and an additive upsample back, all in R11G11B10F (RGBA16F fallback). About 13 bilinear fetches per output pixel at half resolution and below, replacing the original full-resolution 48-tap blurs and five full-screen blends. With SSAO on, the original composite and bloom are still used.
 
+*Measured (build 2o, 1920×1200, first area):* R11G11B10F scene cost the same as RGB10_A2 (GPU scene 7.8 vs 7.8 ms, and 10.3 vs 10.5 in a heavier view), so HDR range is free on the K1. The first bloom version cost ~5.4 ms of post (7.8–8.4 vs 2.4–3.3 ms without), and the FP16 glow buffer it needs added ~0.9 ms of scene time. Build 2p cuts both: glow in R11G11B10F when HDR is on (half the bytes of FP16), the prefilter reads the full-resolution scene once per output pixel instead of four times, and the upsample writes separate textures instead of float-blending in place. The profiler now shows bloom separately (`post X(bl Y)`).
+
 *Not yet:* lighting above 1.0 from the light model itself (vertex light is still clamped), auto exposure, a bloom strength setting.
 
 *To measure on the device:* `GPU scene` with HDR on vs off (R11G11B10F vs RGB10_A2), `GPU post` with bloom on vs off, and banding in bright gradients (R11G11B10F has fewer bits than RGB10_A2 above half brightness).

@@ -105,7 +105,8 @@ typedef struct std3DFramebuffer
     int bGlow8;   // Added: tex1 (glow) is RGBA8 instead of RGBA16F (bloom off only)
     int bHdr;     // Added (K1): tex0 is R11G11B10F (HDR scene)
     int bK1Bloom; // Added (K1): k1Bloom chain in use instead of blur1..4
-    std3DIntermediateFbo k1Bloom[5]; // Added (K1): 1/2 .. 1/32 resolution
+    std3DIntermediateFbo k1Bloom[5]; // Added (K1): 1/2 .. 1/32 resolution (downsample)
+    std3DIntermediateFbo k1BloomUp[4]; // Added (K1): upsample results, no blending needed
 } std3DFramebuffer;
 #define K1_BLOOM_LEVELS 5
 
@@ -321,7 +322,7 @@ static int std3D_k1_msSamples = 0, std3D_k1_msW = 0, std3D_k1_msH = 0, std3D_k1_
 static int std3D_k1_msFailedKey = 0;
 
 // ---- Per-pass GPU timing (EXT_disjoint_timer_query) -------------------------
-enum { K1_TQ_SCENE = 0, K1_TQ_POST, K1_TQ_UI, K1_TQ_COUNT };
+enum { K1_TQ_SCENE = 0, K1_TQ_POST, K1_TQ_UI, K1_TQ_BLOOM, K1_TQ_COMBINE, K1_TQ_COUNT }; // Added (K1): bloom / combine split out of post
 #define K1_TIMER_SLOTS 4 // frames in flight before a result is read back
 
 static GLuint std3D_k1_aQueries[K1_TIMER_SLOTS][K1_TQ_COUNT];
@@ -436,9 +437,18 @@ static void std3D_K1_EndFrameTiming(void)
     if (periodMs >= 1000.0 && std3D_k1_periodFrames > 0) {
         double avgFrameMs = periodMs / (double)std3D_k1_periodFrames;
         char tmp[200];
-        char gpuScene[16] = "n/a", gpuPost[16] = "n/a", gpuUi[16] = "n/a";
+        char gpuScene[16] = "n/a", gpuPost[32] = "n/a", gpuUi[16] = "n/a";
         if (std3D_k1_aGpuCount[K1_TQ_SCENE]) snprintf(gpuScene, sizeof(gpuScene), "%.1f", std3D_k1_aGpuSumMs[K1_TQ_SCENE] / std3D_k1_aGpuCount[K1_TQ_SCENE]);
-        if (std3D_k1_aGpuCount[K1_TQ_POST]) snprintf(gpuPost, sizeof(gpuPost), "%.1f", std3D_k1_aGpuSumMs[K1_TQ_POST] / std3D_k1_aGpuCount[K1_TQ_POST]);
+        if (std3D_k1_aGpuCount[K1_TQ_POST]) {
+            // post = resolve + bloom + combine (bloom shown separately when it ran)
+            double postMs = std3D_k1_aGpuSumMs[K1_TQ_POST] / std3D_k1_aGpuCount[K1_TQ_POST];
+            double bloomMs = std3D_k1_aGpuCount[K1_TQ_BLOOM] ? std3D_k1_aGpuSumMs[K1_TQ_BLOOM] / std3D_k1_aGpuCount[K1_TQ_BLOOM] : 0.0;
+            double combMs = std3D_k1_aGpuCount[K1_TQ_COMBINE] ? std3D_k1_aGpuSumMs[K1_TQ_COMBINE] / std3D_k1_aGpuCount[K1_TQ_COMBINE] : 0.0;
+            if (std3D_k1_aGpuCount[K1_TQ_BLOOM])
+                snprintf(gpuPost, sizeof(gpuPost), "%.1f(bl %.1f)", postMs + bloomMs + combMs, bloomMs);
+            else
+                snprintf(gpuPost, sizeof(gpuPost), "%.1f", postMs + combMs);
+        }
         if (std3D_k1_aGpuCount[K1_TQ_UI]) snprintf(gpuUi, sizeof(gpuUi), "%.1f", std3D_k1_aGpuSumMs[K1_TQ_UI] / std3D_k1_aGpuCount[K1_TQ_UI]);
         double cpuSceneMs = std3D_k1_sceneCpuCount ? (double)std3D_k1_sceneCpuSumNs / 1000000.0 / std3D_k1_sceneCpuCount : 0.0;
         double swapWaitMs = std3D_k1_swapCount ? (double)std3D_k1_swapWaitSumNs / 1000000.0 / std3D_k1_swapCount : 0.0;
@@ -522,9 +532,11 @@ static void std3D_K1_DiscardSceneDepth(void)
 // Glow buffer options only apply while bloom (the glow buffer's real user)
 // and SSAO are off.
 static int std3D_K1_WantedMsaaSamples(void);
+static int std3D_K1_WantHdr(void);
 static int std3D_K1_WantGlow8(void)
 {
 #ifdef QOL_IMPROVEMENTS
+    if (std3D_K1_WantHdr()) return 0; // HDR uses R11G11B10F glow (same size, float range)
     // With MSAA the glow buffer is stored and resolved per sample; 8 bits is
     // all it needs without bloom, so use it automatically there.
     return (jkPlayer_bGlow8 || std3D_K1_WantedMsaaSamples()) && !jkPlayer_enableBloom;
@@ -760,7 +772,8 @@ static void std3D_K1_UpdateMsaa(int w, int h, int bColor10, int bGlow8)
 
     // bColor10: 0 = RGBA8, 1 = RGB10_A2, 2 = R11G11B10F (HDR)
     GLenum colorFmt = bColor10 == 2 ? GL_R11F_G11F_B10F : (bColor10 ? GL_RGB10_A2 : GL_RGBA8);
-    GLenum glowFmt = bGlow8 ? GL_RGBA8 : GL_RGBA16F;
+    // bGlow8: 0 = RGBA16F, 1 = RGBA8, 2 = R11G11B10F (HDR)
+    GLenum glowFmt = bGlow8 == 2 ? GL_R11F_G11F_B10F : (bGlow8 ? GL_RGBA8 : GL_RGBA16F);
     int s = std3D_K1_ClampSamples(colorFmt, samples);
     int sGlow = std3D_K1_ClampSamples(glowFmt, s);
     int sDepth = std3D_K1_ClampSamples(GL_DEPTH24_STENCIL8, sGlow);
@@ -804,7 +817,7 @@ static void std3D_K1_UpdateMsaa(int w, int h, int bColor10, int bGlow8)
     std3D_SetSceneDrawBuffers();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     stdPlatform_Printf("std3D: MSAA %dx scene buffers %dx%d (%s color, %s glow)\n", s, w, h,
-                       bColor10 == 2 ? "R11G11B10F" : (bColor10 ? "10-bit" : "8-bit"), bGlow8 ? "8-bit" : "FP16");
+                       bColor10 == 2 ? "R11G11B10F" : (bColor10 ? "10-bit" : "8-bit"), bGlow8 == 2 ? "R11G11B10F" : (bGlow8 ? "8-bit" : "FP16"));
 }
 
 static int std3D_K1_SkipGlow(void);
@@ -913,7 +926,9 @@ void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* 
     // Added: with bloom off the glow buffer is only clamped to 0..1 and composited,
     // so 8 bits per channel (like the scene color) is enough; saves 4 bytes/pixel.
     pFb->bGlow8 = std3D_K1_WantGlow8();
-    if (pFb->bGlow8)
+    if (pFb->bHdr) // Added (K1): 4 bytes/pixel instead of FP16's 8, keeps values above 1.0
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, width, height, 0, GL_RGB, GL_FLOAT, NULL);
+    else if (pFb->bGlow8)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     else
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, NULL);
@@ -968,6 +983,8 @@ void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* 
         jkPlayer_bK1Hdr = 0;
         glBindTexture(GL_TEXTURE_2D, pFb->tex0);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glBindTexture(GL_TEXTURE_2D, pFb->tex1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, NULL);
     }
     else if (pFb->bHdr)
         stdPlatform_Printf("std3D: HDR scene buffer (R11G11B10F) %dx%d\n", width, height);
@@ -994,6 +1011,8 @@ void std3D_generateFramebuffer(int32_t width, int32_t height, std3DFramebuffer* 
         int bw = width / 2, bh = height / 2;
         for (int i = 0; i < K1_BLOOM_LEVELS; i++) {
             std3D_K1_GenBloomLevel(bw > 1 ? bw : 1, bh > 1 ? bh : 1, &pFb->k1Bloom[i]);
+            if (i < K1_BLOOM_LEVELS - 1)
+                std3D_K1_GenBloomLevel(bw > 1 ? bw : 1, bh > 1 ? bh : 1, &pFb->k1BloomUp[i]);
             bw /= 2; bh /= 2;
         }
     }
@@ -1046,6 +1065,8 @@ void std3D_deleteFramebuffer(std3DFramebuffer* pFb)
     std3D_deleteIntermediateFbo(&pFb->blur4);
     for (int i = 0; i < K1_BLOOM_LEVELS; i++) // Added (K1)
         std3D_deleteIntermediateFbo(&pFb->k1Bloom[i]);
+    for (int i = 0; i < K1_BLOOM_LEVELS - 1; i++)
+        std3D_deleteIntermediateFbo(&pFb->k1BloomUp[i]);
     //std3D_deleteIntermediateFbo(&pFb->blurBlend);
 
     std3D_deleteIntermediateFbo(&pFb->ssaoBlur1);
@@ -1524,7 +1545,7 @@ int std3D_StartScene()
         std3D_deleteFramebuffer(std3D_pFb);
         std3D_generateFramebuffer(tex_w, tex_h, std3D_pFb);
     }
-    std3D_K1_UpdateMsaa(tex_w, tex_h, std3D_pFb->bHdr ? 2 : std3D_pFb->bColor10, std3D_pFb->bGlow8); // Added (K1)
+    std3D_K1_UpdateMsaa(tex_w, tex_h, std3D_pFb->bHdr ? 2 : std3D_pFb->bColor10, std3D_pFb->bHdr ? 2 : std3D_pFb->bGlow8); // Added (K1)
 
     glBindFramebuffer(GL_FRAMEBUFFER, std3D_K1_SceneDrawFbo());
     std3D_SetSceneDrawBuffers(); // so the clear below covers tex2-3 when SSAO was just turned on
@@ -3639,18 +3660,20 @@ static void std3D_DrawSceneFbo_Composite()
         float bloomStrength = 0.0f;
         if (draw_bloom)
         {
+            std3D_K1_BeginQuery(K1_TQ_BLOOM);
             std3DIntermediateFbo* L = std3D_pFb->k1Bloom;
+            std3DIntermediateFbo* U = std3D_pFb->k1BloomUp;
             glDisable(GL_BLEND);
             std3D_DrawSimpleTex(&std3D_k1BloomStage, &L[0], std3D_pFb->tex0,
                                 std3D_K1_SkipGlow() ? 0 : std3D_pFb->tex1, 0, 0.0, 0.9, 0.25, 0);
             for (int i = 1; i < K1_BLOOM_LEVELS; i++)
                 std3D_DrawSimpleTex(&std3D_k1BloomStage, &L[i], L[i - 1].tex, 0, 0, 1.0, 0.0, 0.0, 0);
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_ONE, GL_ONE);
+            // Up: U[i] = L[i] + tent(next coarser), written to separate textures (no float blending)
             for (int i = K1_BLOOM_LEVELS - 2; i >= 0; i--)
-                std3D_DrawSimpleTex(&std3D_k1BloomStage, &L[i], L[i + 1].tex, 0, 0, 2.0, 0.0, 0.0, 0);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            bloomTex = L[0].tex;
+                std3D_DrawSimpleTex(&std3D_k1BloomStage, &U[i], (i == K1_BLOOM_LEVELS - 2) ? L[i + 1].tex : U[i + 1].tex,
+                                    L[i].tex, 0, 2.0, 0.0, 0.0, 0);
+            bloomTex = U[0].tex;
+            std3D_K1_BeginQuery(K1_TQ_COMBINE);
             bloomStrength = 0.6f / (float)K1_BLOOM_LEVELS; // the up pass sums every level
         }
 

@@ -5,11 +5,12 @@
 //           (a 4x4 box), keeping all of the glow and the part of the scene
 //           above the threshold (soft knee)
 //   mode 1  downsample: 5 bilinear taps (centre x4 + 4 diagonals) / 8
-//   mode 2  upsample:   8 bilinear taps (tent), added onto the next level up
+//   mode 2  upsample:   8 bilinear taps (tent) of the coarser level + this
+//           level's downsample (tex2), into a separate texture (no blending)
 // About 13 fetches per output pixel at half resolution and below, instead of
 // the original's 48-tap blurs at full resolution.
 uniform sampler2D tex;   // source level (mode 0: scene color)
-uniform sampler2D tex2;  // mode 0: glow buffer
+uniform sampler2D tex2;  // mode 0: glow buffer; mode 2: this level's downsample
 uniform vec2 iResolution;
 uniform float param1;    // mode
 uniform float param2;    // mode 0: threshold
@@ -35,17 +36,14 @@ void main(void)
     vec3 c;
     if (param1 < 0.5)
     {
-        vec3 s = vec3(0.0);
+        // Glow: 4 bilinear taps (4x4 box). Scene: one bilinear tap (2x2 box) is
+        // enough for its bright part, and halves the full-resolution reads.
         vec3 g = vec3(0.0);
-        s += texture(tex, f_uv + texel * vec2(-1.0, -1.0)).rgb;
-        s += texture(tex, f_uv + texel * vec2( 1.0, -1.0)).rgb;
-        s += texture(tex, f_uv + texel * vec2(-1.0,  1.0)).rgb;
-        s += texture(tex, f_uv + texel * vec2( 1.0,  1.0)).rgb;
         g += texture(tex2, f_uv + texel * vec2(-1.0, -1.0)).rgb;
         g += texture(tex2, f_uv + texel * vec2( 1.0, -1.0)).rgb;
         g += texture(tex2, f_uv + texel * vec2(-1.0,  1.0)).rgb;
         g += texture(tex2, f_uv + texel * vec2( 1.0,  1.0)).rgb;
-        c = g * 0.25 + brightPart(s * 0.25);
+        c = g * 0.25 + brightPart(texture(tex, f_uv).rgb);
     }
     else if (param1 < 1.5)
     {
@@ -67,6 +65,7 @@ void main(void)
         c += texture(tex, f_uv + texel * vec2(-1.0,  1.0)).rgb * 2.0;
         c += texture(tex, f_uv + texel * vec2( 1.0,  1.0)).rgb * 2.0;
         c *= (1.0 / 12.0);
+        c += texture(tex2, f_uv).rgb; // this level's downsample
     }
     fragColor = vec4(max(c, vec3(0.0)), 1.0);
 }
