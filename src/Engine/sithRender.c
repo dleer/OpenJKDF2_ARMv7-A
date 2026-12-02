@@ -2082,7 +2082,10 @@ void sithRender_RenderSectors()
 
                 // These lighting optimizations are for the software renderer
 #ifndef TARGET_TWL
-                if ( procEntry->ambientLight >= 1.0 )
+                // Added (K1): with HDR, a gouraud face in a fully lit sector keeps its
+                // vertex light so nearby lights still add above 1.0 like its neighbors.
+                if ( procEntry->ambientLight >= 1.0
+                     && !(rdroid_k1LightCeiling > 1.0 && procEntry->lightingMode == RD_LIGHTMODE_GOURAUD) )
                 {
                     if ( v68 )
                     {
@@ -2337,7 +2340,9 @@ void sithRender_RenderSectors()
 
                     // These lighting optimizations are for the software renderer
 #ifndef TARGET_TWL
-                    if ( v20->ambientLight >= 1.0 )
+                    // Added (K1): keep gouraud faces under HDR (see above)
+                    if ( v20->ambientLight >= 1.0
+                         && !(rdroid_k1LightCeiling > 1.0 && v20->lightingMode == RD_LIGHTMODE_GOURAUD) )
                     {
                         if ( v68 )
                         {

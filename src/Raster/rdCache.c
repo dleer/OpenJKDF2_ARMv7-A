@@ -670,11 +670,12 @@ int rdCache_SendFaceListToHardware()
                 continue;
             if ( lighting_capability == 1 )
             {
-                v27 = stdMath_Clamp(active_6c->extralight, 0.0, 1.0);
+                // Added (K1): HDR headroom, same ceiling as the gouraud path
+                v27 = stdMath_Clamp(active_6c->extralight, 0.0, rdroid_k1LightCeiling);
 
                 if ( v27 > v148 )
                 {
-                    v26 = stdMath_Clamp(active_6c->extralight, 0.0, 1.0);
+                    v26 = v27;
                 }
                 else
                 {
@@ -686,8 +687,8 @@ int rdCache_SendFaceListToHardware()
             else if ( lighting_capability == 2 )
             {
                 v24 = active_6c->extralight + active_6c->light_level_static;
-                v25 = stdMath_Clamp(v24, 0.0, 1.0);
-                v26 = stdMath_Clamp(v25, v148, 1.0);
+                v25 = stdMath_Clamp(v24, 0.0, rdroid_k1LightCeiling); // Added (K1): HDR headroom
+                v26 = stdMath_Clamp(v25, v148, rdroid_k1LightCeiling);
 
                 active_6c->light_level_static = v26 * 255.0;
             }
@@ -891,14 +892,16 @@ int rdCache_SendFaceListToHardware()
                 v45 = active_6c->colormap;
                 if ( v45 != rdColormap_pIdentityMap )
                 {
+                    // Added (K1): with HDR the light can reach 510 here; clamp before
+                    // the 8-bit cast so tinted sectors saturate instead of wrapping dark.
                     v47 = v45->tint.y * (flex_d_t)green;
-                    vertex_r = (uint8_t)(__int64)(v45->tint.x * (flex_d_t)red_and_alpha);
+                    vertex_r = (uint8_t)stdMath_ClampInt((int)(v45->tint.x * (flex_d_t)red_and_alpha), 0, 255);
                     red_and_alpha = vertex_r;
-                    v48 = (__int64)v47;
+                    v48 = stdMath_ClampInt((int)v47, 0, 255);
                     v49 = v45->tint.z * (flex_d_t)blue;
                     vertex_g = (uint8_t)v48;
                     green = (uint8_t)v48;
-                    vertex_b = (uint8_t)(__int64)v49;
+                    vertex_b = (uint8_t)stdMath_ClampInt((int)v49, 0, 255);
                     flags_idk_ |= 0x8000;
                     blue = vertex_b;
                 }

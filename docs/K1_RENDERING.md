@@ -123,6 +123,13 @@ Next targets are render-list submission, the weapon draw, and presentation. Bloo
 
 *HDR lights (build 2r):* with the HDR buffer active, the lighting code keeps intensities up to 2.0 instead of clamping at 1.0 (`rdroid_k1LightCeiling`, set per frame in `std3D_StartScene`): dynamic lights summed per world vertex (`sithRender`), static + dynamic light in clipping (`rdPrimit3`), model vertex lighting (`rdLight`) and the final scaling in `rdCache`. The 8-bit vertex color still saturates at 1.0, so the float light level (`lightLevel`/`f_light`) carries the rest and the scene shader multiplies by it when it exceeds 1.0. Areas lit by several lights, or a static light plus a saber, blaster bolt or explosion, now get brighter than the texture's own color and are rolled off by the highlight curve. With HDR off the ceiling stays 1.0 and nothing changes.
 
+*HDR lights, consistency fix (build 2s):* in 2r some faces still stopped at 1.0 and looked darker than their neighbors. These were faces lit flat rather than per vertex. The world renderer turns a face whose vertices all have the same light into a flat-lit face (an old software-renderer shortcut), and a face in a sector with full ambient light into a fully lit one. `rdCache` still clamped flat light to 1.0. Now:
+
+- Flat light (`RD_LIGHTMODE_NOTLIT`/`DIFFUSE` in `rdCache`) uses the same ceiling as per-vertex light.
+- Under HDR, `sithRender` keeps per-vertex faces in fully lit sectors per-vertex, in both surface paths, so lights add above 1.0 there too.
+- `rdLight_CalcFaceIntensity` stops adding lights at the ceiling, not at 1.0.
+- Sector tint colormaps clamp before the 8-bit cast. Before this, light above 1.0 in a tinted sector wrapped around to dark.
+
 *Bloom strength* (Advanced): Subtle / Soft / Medium / Strong / Intense = 0.5× to 2× (default Medium). Measured cost of the bloom chain: ~3.8 ms at 1920×1200 even after moving it to a static quad, so the cost isn't buffer uploads; build 2r also tells the driver each target's old contents can be discarded. If it stays at ~3.8 ms the next test is fewer levels (cost may be per pass rather than per pixel).
 
 *Not yet:* auto exposure.

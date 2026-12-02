@@ -287,7 +287,7 @@ flex_t rdLight_CalcFaceIntensity(rdLight **apLights, rdVector3 *apLightPos, int 
             intensity += (meshLight->intensity - meshLightsa * attenuation) * v11;
         }
       }
-      if ( intensity >= 1.0 )
+      if ( intensity >= rdroid_k1LightCeiling ) // Added (K1): HDR headroom
         break;
       ++lightPosIter;
       ++meshLightIter;
