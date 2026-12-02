@@ -111,7 +111,27 @@ Baseline with filtering on, no MSAA: about 14.3 ms per frame (70 fps, vsync off)
 - **GPU:** scene 8.5, post 3.3, UI 1.2 ms.
 - **CPU:** logic 1.4–3, 3D 3.5–4 (of which render-list submission 2–2.7), weapon 1.4–1.8, presentation ~2.4, composite 1–2 ms. Part of the composite and swap time is waiting on the GPU or display, not work.
 
-Next targets are render-list submission, the weapon draw, and presentation. Bloom and SSAO are still the original, expensive implementations; cheaper K1-oriented versions (a dual-filter bloom, a half-resolution depth-only SSAO) are planned.
+Next targets are render-list submission, the weapon draw, and presentation. Bloom and SSAO are still the original, expensive implementations; cheaper K1-oriented versions are planned (below).
+
+## Planned: HDR lighting and bloom
+
+The current bloom blurs the 16-bit float glow buffer at full resolution with 48 taps per pixel, then blurs three smaller levels the same way and adds all five layers back with five blended full-screen passes. That is roughly 100 million texture reads and well over 100 MB of memory traffic per 1080p frame, which the K1's shared 14.9 GB/s bus can't afford. It will be replaced by HDR lighting with a cheap bloom.
+
+**Scene format: R11G11B10F (chosen).** A packed 32-bit float format, the desktop equivalent of the Xbox 360's FP10: real HDR range at the same bandwidth as RGBA8/RGB10A2, renderable and blendable since G80, and on NVIDIA hardware 32-bit formats normally render and blend at full rate (64-bit FP16 at half rate). The scene doesn't need alpha (the composite already ignores it). Overlapping additive effects (saber, bolts, explosions, Force lightning) blend exactly, with no clipping. To confirm on the device first: the scene pass timed with RGB10A2 vs R11G11B10F, with and without MSAA.
+
+**Fallback if R11G11B10F turns out slow on the K1: Half-Life 2 style "integer HDR".** Each surface shader applies exposure and the tone curve before writing to the existing 10-bit buffer: no extra bandwidth, MSAA unchanged; only stacked additive glows clip a little. The shader, bloom and exposure code is the same either way, so the choice is just the buffer format plus where the curve is applied.
+
+**Design:**
+
+- **Unclipped lighting:** the scene shader sums sector light, dynamic lights and glow without clamping at 1.0.
+- **Tone curve on highlights only:** identity up to about 80% brightness, so normal scenes keep the original look; above that a smooth shoulder that keeps hue. Applied in the single-pass combine (R11G11B10F) or in the scene shader (fallback).
+- **Bloom from what is actually bright:** a bright-pass while downsampling to half resolution, then a dual-filter (Kawase) ladder: about 4–5 taps per pixel down, 8 up, using `textureGather` where it saves fetches; stored in R11G11B10F; added inside the single-pass combine (no separate full-screen passes).
+- **Auto exposure (optional, off by default):** a small compute pass (ES 3.1) averages luminance from the smallest bloom level into a 1×1 texture that the combine reads, so the CPU never waits on the GPU. It adapts over about a second (faster toward brighter), and its range is clamped so it can't override the game's intended lighting.
+- **Settings:** HDR lighting on/off (off = the original clipped look), Bloom off/low/medium/high, Auto exposure on/off.
+- **Expected cost:** about 1.5–2.5 ms at 1080p with everything on, against well over 10 ms for the current bloom.
+- **Checks:** profiler zones for bloom and exposure; the same screenshots (dark corridor, bright exterior, saber close-up, explosion) with HDR on and off, to confirm normal-brightness scenes are unchanged; log whether the driver exposes framebuffer fetch (it would allow blending in HDR into a compact format).
+
+**Not useful on the K1:** HDR output to the TV (the K1's HDMI and Android 7 have no HDR10 path; output stays SDR); FP16 scene buffers (double the bandwidth); `mediump` for speed (Kepler has no double-rate FP16 arithmetic; that arrived with the Tegra X1).
 
 ## Reading the profiler
 
