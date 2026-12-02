@@ -76,6 +76,34 @@ int Window_isHiDpi = 0;
 int Window_isFullscreen = 0;
 int Window_needsRecreate = 0;
 int Window_bGlNoError = 0; // Added (K1): request a KHR_no_error GL context
+int Window_bMenuIntegerScale = 1; // Added (K1): draw 640x480 menus at a whole-number scale
+
+// Added (K1): where the 640x480 menu canvas goes in a window of winW x winH
+// pixels. "Fit" fills the height (4:3, pillarboxed), which at 1080p is a 2.25x
+// scale and makes pixels uneven; "integer" uses the largest whole multiple
+// that fits (2x = 1280x960 at 1080p), centred, so every menu pixel is the same size.
+void Window_GetMenuRect(float winW, float winH, float* pX, float* pY, float* pW, float* pH)
+{
+    float w = winH * (640.0f / 480.0f), h = winH;
+    if (Window_bMenuIntegerScale) {
+        int sx = (int)(winW / 640.0f), sy = (int)(winH / 480.0f);
+        int s = sx < sy ? sx : sy;
+        if (s >= 1) {
+            w = 640.0f * s;
+            h = 480.0f * s;
+        }
+    }
+    *pX = (winW - w) / 2.0f;
+    *pY = (winH - h) / 2.0f;
+    *pW = w;
+    *pH = h;
+}
+
+void Window_SetMenuIntegerScale(int val)
+{
+    Window_bMenuIntegerScale = val ? 1 : 0;
+    wuRegistry_SaveBool("Window_bMenuIntegerScale", Window_bMenuIntegerScale);
+}
 int Window_bShouldPopSteamKeyboard = 0;
 
 void Window_SetHiDpi(int val)
@@ -443,12 +471,16 @@ static void Window_TranslateMouseToCanvas(int rawX, int rawY, int* pOutX, int* p
         flex_t fX = (flex_t)rawX;
         flex_t fY = (flex_t)rawY;
 
-        // Keep 4:3 aspect
-        flex_t menu_x = ((flex_t)Window_screenXSize - ((flex_t)Window_screenYSize * (640.0 / 480.0))) / 2.0;
-        flex_t menu_w = ((flex_t)Window_screenYSize * (640.0 / 480.0));
+        // Same canvas placement as std3D_DrawMenu (Window_GetMenuRect works in
+        // pixels; mouse coordinates are in window points)
+        float pxPerPtX = Window_screenXSize ? (float)Window_xSize / (float)Window_screenXSize : 1.0f;
+        float pxPerPtY = Window_screenYSize ? (float)Window_ySize / (float)Window_screenYSize : 1.0f;
+        float mx, my, mw, mh;
+        Window_GetMenuRect((float)Window_xSize, (float)Window_ySize, &mx, &my, &mw, &mh);
 
-        *pOutX = (int)(((fX - menu_x) / (flex_t)menu_w) * 640.0);
-        *pOutY = (int)((fY / (flex_t)Window_screenYSize) * 480.0);
+        *pOutX = (int)(((fX * pxPerPtX - mx) / mw) * 640.0f);
+        *pOutY = (int)(((fY * pxPerPtY - my) / mh) * 480.0f);
+        if (*pOutY < 0) *pOutY = 0;
     }
     else
     {
@@ -1787,6 +1819,7 @@ int Window_Main_Linux(int argc, char** argv)
     int fullscreen = wuRegistry_GetBool("Window_isFullscreen", 0);
     int hidpi = wuRegistry_GetBool("Window_isHiDpi", 0);
     Window_bGlNoError = wuRegistry_GetBool("Window_bGlNoError", 0); // Added (K1)
+    Window_bMenuIntegerScale = wuRegistry_GetBool("Window_bMenuIntegerScale", 1); // Added (K1)
     Window_SetFullscreen(fullscreen);
     Window_SetHiDpi(hidpi);
     Window_RecreateSDL2Window();

@@ -21,6 +21,6 @@ PROFILE ON THE TABLET ALONE (after installing once)
   3. Send /sdcard/OpenJKDF2-perf-report.txt.
 
 BUILT-IN PROFILER (no tools needed)
-  Setup > Display > Advanced > "Show GPU timings" shows CPU and GPU time per
+  Setup > Display > Advanced > "Show performance timings" shows CPU and GPU time per
   frame stage on screen and writes it to the log every second (lines starting
   "k1prof:" and "std3D:").

@@ -2103,6 +2103,7 @@ void std3D_DrawMenu()
     glUniform1i(programMenu_uniform_pngCharacterPreview, 0);
     
     float menu_w, menu_h, menu_u, menu_v, menu_x;
+    float menu_y = 0.0; // Added (K1): integer menu scaling can letterbox vertically too
     menu_w = (double)Window_xSize;
     menu_h = (double)Window_ySize;
     menu_u = 1.0;
@@ -2123,9 +2124,8 @@ void std3D_DrawMenu()
         menu_u = (1.0 / Video_menuBuffer.format.width) * 640.0;
         menu_v = (1.0 / Video_menuBuffer.format.height) * 480.0;
 
-        // Keep 4:3 aspect
-        menu_x = (menu_w - (menu_h * (640.0 / 480.0))) / 2.0;
-        menu_w = (menu_h * (640.0 / 480.0));
+        // Added (K1): placement shared with mouse/touch mapping (fit or integer scale)
+        Window_GetMenuRect((float)Window_xSize, (float)Window_ySize, &menu_x, &menu_y, &menu_w, &menu_h);
     }
     else if (jkCutscene_isRendering) {
         bFixHudScale = 1;
@@ -2168,7 +2168,7 @@ void std3D_DrawMenu()
     if (!bFixHudScale)
     {
         GL_tmpVertices[0].x = menu_x;
-        GL_tmpVertices[0].y = 0.0;
+        GL_tmpVertices[0].y = menu_y;
         GL_tmpVertices[0].z = 0.0;
         GL_tmpVertices[0].tu = 0.0;
         GL_tmpVertices[0].tv = 0.0;
@@ -2177,7 +2177,7 @@ void std3D_DrawMenu()
         *(uint32_t*)&GL_tmpVertices[0].nz = 0;
         
         GL_tmpVertices[1].x = menu_x;
-        GL_tmpVertices[1].y = menu_h;
+        GL_tmpVertices[1].y = menu_y + menu_h;
         GL_tmpVertices[1].z = 0.0;
         GL_tmpVertices[1].tu = 0.0;
         GL_tmpVertices[1].tv = menu_v;
@@ -2186,7 +2186,7 @@ void std3D_DrawMenu()
         *(uint32_t*)&GL_tmpVertices[1].nz = 0;
         
         GL_tmpVertices[2].x = menu_x + menu_w;
-        GL_tmpVertices[2].y = menu_h;
+        GL_tmpVertices[2].y = menu_y + menu_h;
         GL_tmpVertices[2].z = 0.0;
         GL_tmpVertices[2].tu = menu_u;
         GL_tmpVertices[2].tv = menu_v;
@@ -2195,7 +2195,7 @@ void std3D_DrawMenu()
         *(uint32_t*)&GL_tmpVertices[2].nz = 0;
         
         GL_tmpVertices[3].x = menu_x + menu_w;
-        GL_tmpVertices[3].y = 0.0;
+        GL_tmpVertices[3].y = menu_y;
         GL_tmpVertices[3].z = 0.0;
         GL_tmpVertices[3].tu = menu_u;
         GL_tmpVertices[3].tv = 0.0;

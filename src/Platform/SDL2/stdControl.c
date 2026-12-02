@@ -874,6 +874,25 @@ void stdControl_ReadGamepad(int idx) {
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B16, (trigL > 0x2666) /* button val */, stdControl_curReadTime);
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_B17, (trigR > 0x2666) /* button val */, stdControl_curReadTime);
 
+    // Added (K1): log trigger presses with the raw axis values, to diagnose
+    // controllers whose triggers report on unexpected axes.
+    {
+        static int lastL = 0, lastR = 0;
+        int l = trigL > 0x2666, r = trigR > 0x2666;
+        if (l != lastL || r != lastR) {
+            SDL_Joystick* pJoy = SDL_GetGamepadJoystick(pGamepad);
+            int nAxes = pJoy ? SDL_GetNumJoystickAxes(pJoy) : 0;
+            char raw[96] = {0};
+            int len = 0;
+            for (int a = 0; a < nAxes && a < 8 && len < 80; a++)
+                len += snprintf(raw + len, sizeof(raw) - len, " a%d=%d", a, SDL_GetJoystickAxis(pJoy, a));
+            stdPlatform_Printf("stdControl: pad %d LT %s RT %s (trigL=%d trigR=%d;%s)\n", idx,
+                               l ? "down" : "up", r ? "down" : "up", trigL, trigR, raw);
+            lastL = l;
+            lastR = r;
+        }
+    }
+
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_HLEFT, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_DPAD_LEFT) /* button val */, stdControl_curReadTime);
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_HUP, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_DPAD_UP) /* button val */, stdControl_curReadTime);
     stdControl_UpdateKeyState((JK_JOYSTICK_BUTTON_STRIDE*idx) + KEY_JOY1_HRIGHT, !!SDL_GetGamepadButton(pGamepad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) /* button val */, stdControl_curReadTime);

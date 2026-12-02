@@ -1,4 +1,4 @@
-MSGS 136          # <--- DON'T FORGET TO UPDATE THIS COUNT
+MSGS 138          # <--- DON'T FORGET TO UPDATE THIS COUNT
 
 #  "<key>"     <unused number>   "<string>"
 
@@ -50,23 +50,25 @@ MSGS 136          # <--- DON'T FORGET TO UPDATE THIS COUNT
    "GUIEXT_EN_TEXTURE_PRECACHE"           0 "Enable texture precaching"
    "GUIEXT_EN_TEXTURE_PRECACHE_HINT"      0 "Load all material textures ahead-of-time instead of just-in-time?"
    "GUIEXT_EN_1PASS_COMBINE"              0 "Single-pass combine"
-   "GUIEXT_EN_1PASS_COMBINE_HINT"         0 "Combine the scene in one pass instead of several (same image, less memory traffic)."
+   "GUIEXT_EN_1PASS_COMBINE_HINT"         0 "Combine the scene in one pass (same image, less memory traffic). Bloom and SSAO off."
    "GUIEXT_EN_SCENE_10BIT"                0 "10-bit scene color"
-   "GUIEXT_EN_SCENE_10BIT_HINT"           0 "Store the scene with 10 bits per channel (RGB10_A2) to reduce banding when gamma is raised."
+   "GUIEXT_EN_SCENE_10BIT_HINT"           0 "Store the scene at 10 bits per channel: less banding when gamma is raised."
    "GUIEXT_EN_DITHER"                     0 "Dither final image"
-   "GUIEXT_EN_DITHER_HINT"                0 "Add an ordered dither after gamma to hide banding (needs single-pass combine)."
-   "GUIEXT_EN_GPU_TIMINGS"                0 "Show GPU timings"
-   "GUIEXT_EN_GPU_TIMINGS_HINT"           0 "Show per-pass GPU time and frame time on screen and in the log."
+   "GUIEXT_EN_DITHER_HINT"                0 "Dither after gamma to hide banding. Needs single-pass combine."
+   "GUIEXT_EN_GPU_TIMINGS"                0 "Show performance timings"
+   "GUIEXT_EN_GPU_TIMINGS_HINT"           0 "Show CPU and GPU time per frame stage on screen and in the log."
    "GUIEXT_EN_GLOW8"                      0 "8-bit glow buffer"
-   "GUIEXT_EN_GLOW8_HINT"                 0 "With bloom off, store the glow buffer at 8 bits per channel (4 fewer bytes per pixel)."
+   "GUIEXT_EN_GLOW8_HINT"                 0 "Store glow at 8 bits per channel. Bloom off; always on with MSAA."
    "GUIEXT_EN_ALPHA_TO_COVERAGE"          0 "MSAA alpha to coverage"
-   "GUIEXT_EN_ALPHA_TO_COVERAGE_HINT"     0 "With MSAA on, also smooth the edges of see-through textures (grates, fences)."
+   "GUIEXT_EN_ALPHA_TO_COVERAGE_HINT"     0 "Smooth the edges of see-through textures (grates, fences). Needs MSAA."
    "GUIEXT_ANISOTROPY"                    0 "Anisotropic filtering"
-   "GUIEXT_ANISOTROPY_HINT"               0 "Keeps textures sharp at steep angles (needs texture filtering on)."
+   "GUIEXT_ANISOTROPY_HINT"               0 "Keep textures sharp at steep angles. Needs texture filtering (Display)."
    "GUIEXT_MSAA"                          0 "Anti-aliasing (MSAA)"
    "GUIEXT_MSAA_HINT"                     0 "Smooths polygon edges. Turns SSAO off."
    "GUIEXT_EN_GL_NO_ERROR"                0 "Skip GL error checking"
-   "GUIEXT_EN_GL_NO_ERROR_HINT"           0 "Ask the driver for a context without error checking (less CPU per draw call)."
+   "GUIEXT_EN_MENU_INTSCALE"              0 "Integer menu scaling"
+   "GUIEXT_EN_MENU_INTSCALE_HINT"         0 "Draw menus at a whole-number scale: even, sharp pixels. Saved for all players."
+   "GUIEXT_EN_GL_NO_ERROR_HINT"           0 "Driver skips per-call error checks (less CPU). Saved for all players."
 
 # TWL-only for now
    "GUIEXT_EN_EMISSIVE_TEXTURES"          0 "Enable emissive textures"

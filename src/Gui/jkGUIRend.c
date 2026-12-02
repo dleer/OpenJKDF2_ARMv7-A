@@ -1088,6 +1088,66 @@ int32_t jkGuiRend_ElementHasHoverSound(jkGuiElement *element)
     return 0;
 }
 
+// Added (K1): background pixels behind a menu (what jkGuiRend_CopyVBuffer restores)
+static tVBuffer* jkGuiRend_K1_MenuBackground(jkGuiMenu* menu)
+{
+#ifdef STDBITMAP_PARTIAL_LOAD
+    if (menu->pBgBitmap && menu->pBgBitmap->mipSurfaces[0])
+        return menu->pBgBitmap->mipSurfaces[0];
+    return menu->pTextureOverride;
+#else
+    return menu->texture;
+#endif
+}
+
+// Added (K1): visual states the original GUI lacks.
+// - A disabled control (enableHover set; it can't be focused or clicked) is
+//   dimmed: every other pixel of it shows the background again.
+// - A highlighted slider gets a gold outline (the slider bitmaps have no
+//   highlighted variant, so a gamepad user couldn't see which one was selected).
+static void jkGuiRend_K1_PostDraw(jkGuiElement* el, jkGuiMenu* menu)
+{
+    tVBuffer* pDst = jkGuiRend_menuBuffer;
+    if (!pDst || !pDst->sdlSurface) return;
+    uint8_t* pDstPix = (uint8_t*)pDst->sdlSurface->pixels;
+    int32_t dstStride = (int32_t)pDst->format.rowSize;
+    int32_t x0 = el->rect.x, y0 = el->rect.y, x1 = el->rect.x + el->rect.width, y1 = el->rect.y + el->rect.height;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > (int32_t)pDst->format.width) x1 = pDst->format.width;
+    if (y1 > (int32_t)pDst->format.height) y1 = pDst->format.height;
+    if (x1 <= x0 || y1 <= y0) return;
+
+    if (el->enableHover && (el->type == ELEMENT_CHECKBOX || el->type == ELEMENT_SLIDER || el->type == ELEMENT_TEXTBUTTON))
+    {
+        tVBuffer* pBg = jkGuiRend_K1_MenuBackground(menu);
+        if (!pBg || !pBg->sdlSurface) return;
+        const uint8_t* pBgPix = (const uint8_t*)pBg->sdlSurface->pixels;
+        int32_t bgStride = (int32_t)pBg->format.rowSize;
+        if (x1 > (int32_t)pBg->format.width) x1 = pBg->format.width;
+        if (y1 > (int32_t)pBg->format.height) y1 = pBg->format.height;
+        for (int32_t y = y0; y < y1; y++)
+            for (int32_t x = x0 + ((x0 + y) & 1); x < x1; x += 2)
+                pDstPix[y * dstStride + x] = pBgPix[y * bgStride + x];
+        stdDisplay_MarkMenuRows(pDst, y0, y1 - y0);
+        return;
+    }
+
+    if (el->type == ELEMENT_SLIDER && el == menu->lastMouseOverClickable && !el->enableHover)
+    {
+        const uint8_t gold = 0xFC; // bright gold in the menu palette
+        for (int32_t x = x0; x < x1; x++) {
+            pDstPix[y0 * dstStride + x] = gold;
+            pDstPix[(y1 - 1) * dstStride + x] = gold;
+        }
+        for (int32_t y = y0; y < y1; y++) {
+            pDstPix[y * dstStride + x0] = gold;
+            pDstPix[y * dstStride + x1 - 1] = gold;
+        }
+        stdDisplay_MarkMenuRows(pDst, y0, y1 - y0);
+    }
+}
+
 void jkGuiRend_UpdateAndDrawClickable(jkGuiElement *clickable, jkGuiMenu *menu, BOOL forceRedraw)
 {
     rdVector2i mousePos;
@@ -1123,6 +1183,7 @@ void jkGuiRend_UpdateAndDrawClickable(jkGuiElement *clickable, jkGuiMenu *menu, 
             menu->lastMouseOverClickable = 0;
         drawFunc(clickable, menu, jkGuiRend_menuBuffer, forceRedraw);
         menu->lastMouseOverClickable = lastSave;
+        jkGuiRend_K1_PostDraw(clickable, menu); // Added (K1)
 #if !defined(SDL2_RENDER)
         if ( forceRedraw )
             jkGuiRend_FlipAndDraw(menu, drawRect);
@@ -3127,7 +3188,7 @@ LABEL_22:
 static int jkGuiRend_K1_AdjustSlider(jkGuiMenu* pMenu, int dir)
 {
     jkGuiElement* pSlider = pMenu ? pMenu->lastMouseOverClickable : NULL;
-    if (!pSlider || pSlider->type != ELEMENT_SLIDER || !pSlider->bIsVisible)
+    if (!pSlider || pSlider->type != ELEMENT_SLIDER || !pSlider->bIsVisible || pSlider->enableHover)
         return 0;
     int maxVal = pSlider->extraInt;
     int v = pSlider->selectedTextEntry + dir;

@@ -57,38 +57,38 @@ static jkGuiElement jkGuiDisplay_aElements[31] = {
     { ELEMENT_TEXTBUTTON, -1,            2, "GUI_CANCEL",           3, {0, 430, 200, 40},   1, 0, NULL,                        0, 0, 0, {0}, 0},
 
     // 9
-    {ELEMENT_TEXT,         0,            0, "GUIEXT_FOV",                 3, {20, 130, 300, 30}, 1,  0, 0, 0, 0, 0, {0}, 0},
-    {ELEMENT_SLIDER,       0,            0, (const char*)(FOV_MAX - FOV_MIN),                    0, {10, 160, 320, 30}, 1, 0, "GUIEXT_FOV_HINT", jkGuiDisplay_FovDraw, 0, slider_images, {0}, 0},
-    {ELEMENT_TEXT,         0,            0, slider_val_text,        3, {20, 190, 300, 30}, 1,  0, 0, 0, 0, 0, {0}, 0},
-    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_FOV_VERTICAL",    0, {20, 210, 200, 40}, 1,  0, NULL, 0, 0, 0, {0}, 0},
-    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_FULLSCREEN",    0, {400, 150, 200, 40}, 1,  0, NULL, 0, 0, 0, {0}, 0},
-    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_HIDPI",    0, {400, 180, 200, 40}, 1,  0, NULL, 0, 0, 0, {0}, 0},
-    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_TEXTURE_FILTERING",    0, {400, 210, 200, 40}, 1,  0, NULL, 0, 0, 0, {0}, 0},
-    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_SQUARE_ASPECT",    0, {20, 240, 300, 40}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    {ELEMENT_TEXT,         0,            0, "GUIEXT_FOV",                 3, {20, 128, 300, 25}, 1,  0, 0, 0, 0, 0, {0}, 0},
+    {ELEMENT_SLIDER,       0,            0, (const char*)(FOV_MAX - FOV_MIN),                    0, {10, 153, 320, 30}, 1, 0, "GUIEXT_FOV_HINT", jkGuiDisplay_FovDraw, 0, slider_images, {0}, 0},
+    {ELEMENT_TEXT,         0,            0, slider_val_text,        3, {20, 183, 300, 20}, 1,  0, 0, 0, 0, 0, {0}, 0},
+    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_FOV_VERTICAL",    0, {20, 203, 300, 34}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_FULLSCREEN",    0, {400, 140, 230, 30}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_HIDPI",    0, {400, 170, 230, 30}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_TEXTURE_FILTERING",    0, {400, 200, 230, 30}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_SQUARE_ASPECT",    0, {20, 237, 300, 34}, 1,  0, NULL, 0, 0, 0, {0}, 0},
 
     // 17
-    {ELEMENT_TEXT,         0,            0, "GUIEXT_FPS_LIMIT",                 3, {20, 280, 300, 30}, 1,  0, 0, 0, 0, 0, {0}, 0},
-    {ELEMENT_SLIDER,       0,            0, (const char*)(FPS_LIMIT_MAX - FPS_LIMIT_MIN),                    0, {10, 310, 320, 30}, 1, 0, "GUIEXT_FPS_LIMIT_HINT", jkGuiDisplay_FramelimitDraw, 0, slider_images, {0}, 0},
-    {ELEMENT_TEXT,         0,            0, slider_val_text_2,        3, {20, 340, 300, 30}, 1,  0, 0, 0, 0, 0, {0}, 0},
-    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_VSYNC",    0, {20, 360, 300, 40}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    {ELEMENT_TEXT,         0,            0, "GUIEXT_FPS_LIMIT",                 3, {20, 275, 300, 25}, 1,  0, 0, 0, 0, 0, {0}, 0},
+    {ELEMENT_SLIDER,       0,            0, (const char*)(FPS_LIMIT_MAX - FPS_LIMIT_MIN),                    0, {10, 300, 320, 30}, 1, 0, "GUIEXT_FPS_LIMIT_HINT", jkGuiDisplay_FramelimitDraw, 0, slider_images, {0}, 0},
+    {ELEMENT_TEXT,         0,            0, slider_val_text_2,        3, {20, 330, 300, 20}, 1,  0, 0, 0, 0, 0, {0}, 0},
+    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_VSYNC",    0, {20, 352, 300, 34}, 1,  0, NULL, 0, 0, 0, {0}, 0},
     
     // 21
-    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_BLOOM",    0, {400, 240, 300, 40}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_BLOOM",    0, {400, 230, 230, 30}, 1,  0, NULL, 0, 0, 0, {0}, 0},
 
     // 22
-    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_SSAO",    0, {400, 270, 300, 40}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    {ELEMENT_CHECKBOX,     0,            0, "GUIEXT_EN_SSAO",    0, {400, 260, 230, 30}, 1,  0, NULL, 0, 0, 0, {0}, 0},
     
     // 23
-    { ELEMENT_TEXT,        0,            0, "GUIEXT_SSAA_MULT",            2, {400, 320, 120, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
-    { ELEMENT_TEXTBOX,      0,            0, NULL,    100, {530, 320, 80, 20}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    { ELEMENT_TEXT,        0,            0, "GUIEXT_SSAA_MULT",            2, {400, 305, 125, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
+    { ELEMENT_TEXTBOX,      0,            0, NULL,    100, {530, 305, 80, 20}, 1,  0, NULL, 0, 0, 0, {0}, 0},
     
     // 25
-    { ELEMENT_TEXT,        0,            0, "GUIEXT_GAMMA_VAL",            2, {400, 350, 120, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
-    { ELEMENT_TEXTBOX,      0,            0, NULL,    100, {530, 350, 80, 20}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    { ELEMENT_TEXT,        0,            0, "GUIEXT_GAMMA_VAL",            2, {400, 335, 125, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
+    { ELEMENT_TEXTBOX,      0,            0, NULL,    100, {530, 335, 80, 20}, 1,  0, NULL, 0, 0, 0, {0}, 0},
 
     // 27
-    { ELEMENT_TEXT,        0,            0, "GUIEXT_HUD_SCALE",            2, {400, 380, 120, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
-    { ELEMENT_TEXTBOX,      0,            0, NULL,    100, {530, 380, 80, 20}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    { ELEMENT_TEXT,        0,            0, "GUIEXT_HUD_SCALE",            2, {400, 365, 125, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
+    { ELEMENT_TEXTBOX,      0,            0, NULL,    100, {530, 365, 80, 20}, 1,  0, NULL, 0, 0, 0, {0}, 0},
 
     { ELEMENT_TEXTBUTTON,  GUI_ADVANCED, 2, "GUI_ADVANCED",               3, {220, 430, 200, 40}, 1, 0, NULL,                        0, 0, 0, {0}, 0},
 
@@ -97,7 +97,7 @@ static jkGuiElement jkGuiDisplay_aElements[31] = {
 
 static jkGuiMenu jkGuiDisplay_menu = { jkGuiDisplay_aElements, 0, 0xFF, 0xE1, 0x0F, 0, 0, jkGui_stdBitmaps, jkGui_stdFonts, 0, 0, "thermloop01.wav", "thrmlpu2.wav", 0, 0, 0, 0, 0, 0 };
 
-static jkGuiElement jkGuiDisplay_aElementsAdvanced[23] = { 
+static jkGuiElement jkGuiDisplay_aElementsAdvanced[24] = { 
     { ELEMENT_TEXT,        0,            0, NULL,                   3, {0, 410, 640, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     { ELEMENT_TEXT,        0,            6, "GUI_SETUP",            3, {20, 20, 600, 40},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     { ELEMENT_TEXTBUTTON,  GUI_GENERAL,  2, "GUI_GENERAL",          3, {20, 80, 120, 40},   1, 0, "GUI_GENERAL_HINT",          0, 0, 0, {0}, 0},
@@ -109,23 +109,25 @@ static jkGuiElement jkGuiDisplay_aElementsAdvanced[23] = {
     { ELEMENT_TEXTBUTTON,  1,            2, "GUI_OK",               3, {440, 430, 200, 40}, 1, 0, NULL,                        0, 0, 0, {0}, 0},
     { ELEMENT_TEXTBUTTON, -1,            2, "GUI_CANCEL",           3, {0, 430, 200, 40},   1, 0, NULL,                        0, 0, 0, {0}, 0},
     
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_JKGFXMOD",            0, {20, 150, 300, 40},  1, 0, "GUIEXT_EN_JKGFXMOD_HINT",          0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_TEXTURE_PRECACHE",   0, {20, 190, 300, 40},  1, 0, "GUIEXT_EN_TEXTURE_PRECACHE_HINT",          0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_JKGFXMOD",            0, {20, 140, 300, 34},  1, 0, "GUIEXT_EN_JKGFXMOD_HINT",          0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_TEXTURE_PRECACHE",   0, {20, 175, 300, 34},  1, 0, "GUIEXT_EN_TEXTURE_PRECACHE_HINT",          0, 0, 0, {0}, 0},
 
     // 11: Added: Tegra K1 render options (A/B testing)
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_1PASS_COMBINE",      0, {20, 230, 300, 40},  1, 0, "GUIEXT_EN_1PASS_COMBINE_HINT",     0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_SCENE_10BIT",        0, {20, 270, 300, 40},  1, 0, "GUIEXT_EN_SCENE_10BIT_HINT",       0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_DITHER",             0, {20, 310, 300, 40},  1, 0, "GUIEXT_EN_DITHER_HINT",            0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GPU_TIMINGS",        0, {20, 350, 300, 40},  1, 0, "GUIEXT_EN_GPU_TIMINGS_HINT",       0, 0, 0, {0}, 0},
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GLOW8",              0, {330, 150, 300, 40}, 1, 0, "GUIEXT_EN_GLOW8_HINT",             0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_1PASS_COMBINE",      0, {20, 210, 300, 34},  1, 0, "GUIEXT_EN_1PASS_COMBINE_HINT",     0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_SCENE_10BIT",        0, {20, 245, 300, 34},  1, 0, "GUIEXT_EN_SCENE_10BIT_HINT",       0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_DITHER",             0, {20, 280, 300, 34},  1, 0, "GUIEXT_EN_DITHER_HINT",            0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GPU_TIMINGS",        0, {20, 315, 300, 34},  1, 0, "GUIEXT_EN_GPU_TIMINGS_HINT",       0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GLOW8",              0, {330, 140, 300, 34}, 1, 0, "GUIEXT_EN_GLOW8_HINT",             0, 0, 0, {0}, 0},
     // 16: Added (K1): MSAA alpha to coverage, anisotropic filtering, MSAA
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_ALPHA_TO_COVERAGE",  0, {330, 190, 300, 40}, 1, 0, "GUIEXT_EN_ALPHA_TO_COVERAGE_HINT", 0, 0, 0, {0}, 0},
-    { ELEMENT_TEXT,        0,            0, NULL,                           2, {340, 235, 290, 20}, 1, 0, NULL,                               0, 0, 0, {0}, 0},
-    { ELEMENT_SLIDER,      0,            0, (const char*)4,                 0, {330, 255, 290, 30}, 1, 0, "GUIEXT_ANISOTROPY_HINT", jkGuiDisplay_AnisotropyDraw, 0, slider_images, {0}, 0},
-    { ELEMENT_TEXT,        0,            0, NULL,                           2, {340, 295, 290, 20}, 1, 0, NULL,                               0, 0, 0, {0}, 0},
-    { ELEMENT_SLIDER,      0,            0, (const char*)2,                 0, {330, 315, 290, 30}, 1, 0, "GUIEXT_MSAA_HINT",       jkGuiDisplay_MsaaDraw,       0, slider_images, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_ALPHA_TO_COVERAGE",  0, {330, 175, 300, 34}, 1, 0, "GUIEXT_EN_ALPHA_TO_COVERAGE_HINT", 0, 0, 0, {0}, 0},
+    { ELEMENT_TEXT,        0,            0, NULL,                           2, {340, 212, 290, 20}, 1, 0, NULL,                               0, 0, 0, {0}, 0},
+    { ELEMENT_SLIDER,      0,            0, (const char*)4,                 0, {330, 232, 290, 30}, 1, 0, "GUIEXT_ANISOTROPY_HINT", jkGuiDisplay_AnisotropyDraw, 0, slider_images, {0}, 0},
+    { ELEMENT_TEXT,        0,            0, NULL,                           2, {340, 265, 290, 20}, 1, 0, NULL,                               0, 0, 0, {0}, 0},
+    { ELEMENT_SLIDER,      0,            0, (const char*)2,                 0, {330, 285, 290, 30}, 1, 0, "GUIEXT_MSAA_HINT",       jkGuiDisplay_MsaaDraw,       0, slider_images, {0}, 0},
     // 21
-    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GL_NO_ERROR",        0, {330, 350, 300, 40}, 1, 0, "GUIEXT_EN_GL_NO_ERROR_HINT",       0, 0, 0, {0}, 0},
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_GL_NO_ERROR",        0, {330, 320, 300, 34}, 1, 0, "GUIEXT_EN_GL_NO_ERROR_HINT",       0, 0, 0, {0}, 0},
+    // 22
+    { ELEMENT_CHECKBOX,    0,            0, "GUIEXT_EN_MENU_INTSCALE",      0, {20, 350, 300, 34},  1, 0, "GUIEXT_EN_MENU_INTSCALE_HINT",     0, 0, 0, {0}, 0},
 
     { ELEMENT_END,         0,            0, NULL,                   0, {0},                 0, 0, NULL,                        0, 0, 0, {0}, 0},
 };
@@ -221,6 +223,33 @@ void jkGuiDisplay_MsaaDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbu
     jkGuiRend_UpdateAndDrawClickable(&jkGuiDisplay_aElementsAdvanced[19], menu, 1);
 }
 
+// Added (K1): grey out options that currently have no effect, so it is clear
+// which settings depend on others. Runs every menu frame (idle callback) so
+// changing one control updates the others immediately.
+static void jkGuiDisplay_K1_SetEnabled(jkGuiMenu* pMenu, jkGuiElement* pEl, int bEnabled)
+{
+    int bDisabled = !bEnabled;
+    if (pEl->enableHover != bDisabled) {
+        pEl->enableHover = bDisabled;
+        if (bDisabled && pMenu->lastMouseOverClickable == pEl)
+            pMenu->lastMouseOverClickable = NULL;
+        jkGuiRend_UpdateAndDrawClickable(pEl, pMenu, 1);
+    }
+}
+
+static void jkGuiDisplay_K1_AdvancedDeps(jkGuiMenu* pMenu)
+{
+    jkGuiElement* el = jkGuiDisplay_aElementsAdvanced;
+    int bMsaa = el[20].selectedTextEntry > 0;
+    int bSsao = jkPlayer_enableSSAO && !bMsaa;         // MSAA turns SSAO off
+    int bSinglePassUsable = !jkPlayer_enableBloom && !bSsao;
+    jkGuiDisplay_K1_SetEnabled(pMenu, &el[11], bSinglePassUsable);                               // single-pass combine
+    jkGuiDisplay_K1_SetEnabled(pMenu, &el[13], bSinglePassUsable && el[11].selectedTextEntry);   // dither
+    jkGuiDisplay_K1_SetEnabled(pMenu, &el[15], !jkPlayer_enableBloom && !bMsaa);                 // 8-bit glow (automatic with MSAA)
+    jkGuiDisplay_K1_SetEnabled(pMenu, &el[16], bMsaa);                                           // alpha to coverage
+    jkGuiDisplay_K1_SetEnabled(pMenu, &el[18], jkPlayer_enableTextureFilter);                    // anisotropic filtering
+}
+
 int jkGuiDisplay_ShowAdvanced()
 {
     int v0; // esi
@@ -239,6 +268,10 @@ int jkGuiDisplay_ShowAdvanced()
     jkGuiDisplay_aElementsAdvanced[19].wstr = msaa_text;
     jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry = jkPlayer_k1Msaa;
     jkGuiDisplay_aElementsAdvanced[21].selectedTextEntry = Window_bGlNoError;
+    jkGuiDisplay_aElementsAdvanced[22].selectedTextEntry = Window_bMenuIntegerScale;
+    jkGuiDisplay_menuAdvanced.idkFunc = jkGuiDisplay_K1_AdvancedDeps;
+    for (int i = 11; i <= 21; i++) jkGuiDisplay_aElementsAdvanced[i].enableHover = 0;
+    jkGuiDisplay_K1_AdvancedDeps(&jkGuiDisplay_menuAdvanced);
     
     jkGuiRend_MenuSetReturnKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[7]);
     jkGuiRend_MenuSetEscapeKeyShortcutElement(&jkGuiDisplay_menuAdvanced, &jkGuiDisplay_aElementsAdvanced[8]);
@@ -261,6 +294,7 @@ int jkGuiDisplay_ShowAdvanced()
             jkPlayer_k1Anisotropy = jkGuiDisplay_aElementsAdvanced[18].selectedTextEntry;
             jkPlayer_k1Msaa = jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry;
             Window_SetGlNoError(jkGuiDisplay_aElementsAdvanced[21].selectedTextEntry); // recreates the GL context if changed
+            Window_SetMenuIntegerScale(jkGuiDisplay_aElementsAdvanced[22].selectedTextEntry);
             // MSAA and the current SSAO can't run together; the setting just chosen wins.
             if (jkPlayer_k1Msaa)
                 jkPlayer_enableSSAO = 0;

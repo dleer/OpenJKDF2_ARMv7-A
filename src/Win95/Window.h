@@ -42,6 +42,9 @@ extern int Window_isFullscreen;
 void Window_SetHiDpi(int val);
 extern int Window_bGlNoError;          // Added (K1)
 void Window_SetGlNoError(int val);     // Added (K1)
+extern int Window_bMenuIntegerScale;   // Added (K1)
+void Window_SetMenuIntegerScale(int val); // Added (K1)
+void Window_GetMenuRect(float winW, float winH, float* pX, float* pY, float* pW, float* pH); // Added (K1)
 void Window_SetFullscreen(int val);
 
 

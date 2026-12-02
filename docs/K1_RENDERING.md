@@ -1,6 +1,6 @@
 # Rendering on the NVIDIA Shield Tablet K1
 
-This fork targets one device: the NVIDIA Shield Tablet K1 (Tegra K1, Android 7.0, 32-bit ARMv7), often played on a TV in console mode at full 1920×1080. This document describes how the renderer works, what was changed for the K1, and why each change suits that hardware. Timings are from the in-game profiler (*Setup → Display → Advanced → Show GPU timings*) in the first area of Nar Shaddaa with vsync off.
+This fork targets one device: the NVIDIA Shield Tablet K1 (Tegra K1, Android 7.0, 32-bit ARMv7), often played on a TV in console mode at full 1920×1080. This document describes how the renderer works, what was changed for the K1, and why each change suits that hardware. Timings are from the in-game profiler (*Setup → Display → Advanced → Show performance timings*) in the first area of Nar Shaddaa with vsync off.
 
 ## The hardware, and what it means for rendering
 
@@ -105,7 +105,7 @@ Next targets are render-list submission, the weapon draw, and presentation. Bloo
 
 ## Reading the profiler
 
-With *Show GPU timings* on, five lines appear on screen and in `adb logcat` every second:
+With *Show performance timings* on, five lines appear on screen and in `adb logcat` every second:
 
 - `GPU scene / post / ui`: GPU time for the 3D scene, the composite (and MSAA resolve, bloom, SSAO), and everything drawn after it, measured with timer queries.
 - `CPU logic (snd ai phys cog misc) prep`: game logic, then frame preparation.
