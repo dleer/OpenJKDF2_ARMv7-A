@@ -136,6 +136,21 @@ Next targets are render-list submission, the weapon draw, and presentation. Bloo
 
 *To measure on the device:* `GPU scene` with HDR on vs off (R11G11B10F vs RGB10_A2), `GPU post` with bloom on vs off, and banding in bright gradients (R11G11B10F has fewer bits than RGB10_A2 above half brightness).
 
+
+## Horizon sky per pixel (build 2u)
+
+Levels such as *Return Home to Sulon* use a "horizon sky". The original renderer painted the sky texture flat across the screen. It scrolled the texture with the camera's yaw and pitch (`sithRenderSky_HorizonFaceToPlane`) and mapped it linearly in screen space. That is a 2.5D trick: the sky slid against the level geometry as you turned. At wide fields of view the flat mapping ran out and the texture repeated in visible stripes. The port's default 90° vertical field of view is about 116° horizontal at 16:10 and 121° at 16:9, against 90° at 4:3 originally.
+
+With the GL renderer the sky is now computed per pixel:
+
+- `sithRenderSky` stores only the texture offsets in the vertices. It sets `rdProcEntry.k1SkyScale` = pixels per revolution / 2π, in texels per radian.
+- `rdCache` marks sky vertices with a negative light level carrying that scale divided by the texture width.
+- The scene shader rebuilds each sky pixel's view direction from its canvas position, the camera's focal length and the camera rotation (`k1SkyCam`, `k1SkyRot`).
+- Yaw and elevation of that direction scroll the texture at the level's own rate, so the sky is fixed to the world like a skybox. Turning at the screen center scrolls exactly as before.
+- Yaw is measured relative to the camera's heading, so the 360° wrap falls behind the camera and never causes a mip seam.
+
+**What changes in the look:** the sky's on-screen scale now follows pixels per revolution in both directions. The original drew it at the horizon distance per pixel instead. Where a level's two values disagree, the sky looks somewhat larger or smaller than before. Looking almost straight up, the texture converges toward a point, as any cylinder-style sky does. Ceiling skies (for example *Canyon Oasis*) were already projected in 3D and are unchanged. The cost is a handful of math instructions on sky pixels only.
+
 ## Planned: HDR lighting and bloom (design notes)
 
 The current bloom blurs the 16-bit float glow buffer at full resolution with 48 taps per pixel, then blurs three smaller levels the same way and adds all five layers back with five blended full-screen passes. That is roughly 100 million texture reads and well over 100 MB of memory traffic per 1080p frame, which the K1's shared 14.9 GB/s bus can't afford. It will be replaced by HDR lighting with a cheap bloom.

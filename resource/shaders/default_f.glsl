@@ -72,6 +72,10 @@ uniform sampler2D texGlowLo;  // glow color at the darkest light-table row
 uniform sampler2D texGlowHi;  // ... and at row 10 (light = 1.0)
 uniform int k1_a2c;           // 1 = MSAA on and alpha to coverage enabled
 uniform vec3 k1_pal0;         // palette color 0 (what transparent texels hold)
+uniform vec4 k1SkyCam;        // Added (K1): canvas center x, y, 1/focal length, camera yaw (radians)
+uniform mat3 k1SkyRot;        // Added (K1): camera to world rotation (right, forward, up)
+uniform vec2 k1SkyFwd;        // Added (K1): camera forward direction in the horizontal plane
+float k1Light;                // Added (K1): f_light, or 1.0 for horizon sky (marked by f_light < 0)
 uniform float k1_hdrLight;    // Added (K1): 1 = HDR scene, vertex color is stored at half scale
 
 // Added: Custom RGB lightsaber rendering.
@@ -205,7 +209,7 @@ vec4 bilinear_paletted()
 vec4 bilinear_paletted_light(float index)
 {
     // Makes sure light is in a sane range
-    float light = clamp(f_light, 0.0, 1.0);
+    float light = clamp(k1Light, 0.0, 1.0);
 
     // Special case for lightsabers
     //if (index * 255.0 >= 16.0 && index * 255.0 < 17.0)
@@ -279,6 +283,24 @@ void main(void)
         adj_texcoords = parallax_mapping(f_uv, face_normals_parallax, adjusted_coords_parallax);
     }
 
+    // Added (K1): horizon sky, per pixel. The pixel's view direction gives a yaw and
+    // an elevation; the texture scrolls by the level's pixels-per-revolution with
+    // both, so the sky stays fixed to the world. Yaw is taken relative to the
+    // camera's heading, so the wrap seam sits behind the camera (no mip seam).
+    k1Light = f_light;
+    if (f_light < 0.0)
+    {
+        k1Light = 1.0;
+        vec3 d = k1SkyRot * vec3((f_coord.x - k1SkyCam.x) * k1SkyCam.z, 1.0, (k1SkyCam.y - f_coord.y) * k1SkyCam.z);
+        vec2 h = d.xy;
+        float yawRel = atan(k1SkyFwd.x * h.y - k1SkyFwd.y * h.x, dot(k1SkyFwd, h));
+        float elev = atan(d.z, length(h));
+        vec2 ts = vec2(textureSize(tex, 0));
+        float kU = -f_light;
+        float kV = kU * ts.x / ts.y;
+        adj_texcoords = f_uv + vec2(-(k1SkyCam.w + yawRel) * kU, -elev * kV);
+    }
+
     vec4 sampled = texture(tex, adj_texcoords);
     vec4 sampledEmiss = texture(texEmiss, adj_texcoords);
     vec4 sampled_color = vec4(1.0, 1.0, 1.0, 1.0);
@@ -314,7 +336,7 @@ void main(void)
             discard;
 
         // Makes sure light is in a sane range
-        float light = clamp(f_light, 0.0, 1.0);
+        float light = clamp(k1Light, 0.0, 1.0);
 
         // Special case for lightsabers
         //if (index * 255.0 >= 16.0 && index * 255.0 < 17.0)
@@ -343,7 +365,7 @@ void main(void)
             sampled_color.a = 1.0;
 
         // Glow: light-table color for this light level (rows 0..10 cover light 0..1)
-        float glow_t = clamp(clamp(f_light, 0.0, 1.0) * (64.0 / 60.0), 0.0, 1.0);
+        float glow_t = clamp(clamp(k1Light, 0.0, 1.0) * (64.0 / 60.0), 0.0, 1.0);
         vec3 glow = mix(texture(texGlowLo, adj_texcoords).rgb, texture(texGlowHi, adj_texcoords).rgb, glow_t);
         color_add = vec4(glow * light_mult, 1.0);
 

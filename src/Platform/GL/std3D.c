@@ -15,6 +15,7 @@
 #include "stdPlatform.h"
 
 #include "jk.h"
+#include <math.h> // Added (K1): sqrtf, atan2f
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -128,6 +129,7 @@ GLint uniform_mvp, uniform_tex, uniform_texEmiss, uniform_displacement_map, unif
 // Added (K1): converted-texture glow maps, alpha to coverage, palette color 0
 static GLint uniform_k1GlowLo = -1, uniform_k1GlowHi = -1, uniform_k1A2C = -1, uniform_k1Pal0 = -1;
 static GLint uniform_k1HdrLight = -1; // Added (K1): lights above 1.0 (HDR)
+static GLint uniform_k1SkyCam = -1, uniform_k1SkyRot = -1, uniform_k1SkyFwd = -1; // Added (K1): per-pixel horizon sky
 #define TEX_MODE_K1_RGBA 7
 GLint uniform_tint, uniform_filter, uniform_fade, uniform_add, uniform_emissiveFactor, uniform_albedoFactor;
 GLint uniform_light_mult, uniform_displacement_factor, uniform_iResolution;
@@ -1231,6 +1233,9 @@ int init_resources()
     uniform_k1A2C = glGetUniformLocation(programDefault, "k1_a2c");
     uniform_k1Pal0 = glGetUniformLocation(programDefault, "k1_pal0");
     uniform_k1HdrLight = glGetUniformLocation(programDefault, "k1_hdrLight");
+    uniform_k1SkyCam = glGetUniformLocation(programDefault, "k1SkyCam");
+    uniform_k1SkyRot = glGetUniformLocation(programDefault, "k1SkyRot");
+    uniform_k1SkyFwd = glGetUniformLocation(programDefault, "k1SkyFwd");
 
     uniform_saberRgbEnabled = std3D_tryFindUniform(
         programDefault, "saberRgbEnabled"
@@ -3914,6 +3919,31 @@ void std3D_DoTex(rdDDrawSurface* tex, rdTri* tri, int tris_left)
         glUniform1i(uniform_tex_mode, TEX_MODE_TEST);
 }
 
+// Added (K1): camera data for the per-pixel horizon sky (default_f.glsl). The
+// shader rebuilds each sky pixel's view direction from its canvas position.
+static void std3D_K1_SetSkyUniforms(void)
+{
+    if (uniform_k1SkyCam < 0 || !rdCamera_g_pCurCamera || !rdCamera_g_pCurCamera->pCanvas
+        || rdCamera_g_pCurCamera->focalLength <= 0.0)
+        return;
+    const rdMatrix34* m = &rdCamera_g_camMatrix;
+    float fx = m->lvec.x, fy = m->lvec.y;
+    float len = sqrtf(fx * fx + fy * fy);
+    if (len < 0.001f) { fx = m->uvec.x; fy = m->uvec.y; len = sqrtf(fx * fx + fy * fy); } // looking straight up or down
+    if (len < 0.001f) { fx = 0.0f; fy = 1.0f; len = 1.0f; }
+    fx /= len; fy /= len;
+    float yaw = atan2f(-fx, fy); // counterclockwise from +y, like the engine's yaw
+    glUniform4f(uniform_k1SkyCam,
+                (float)rdCamera_g_pCurCamera->pCanvas->half_screen_width,
+                (float)rdCamera_g_pCurCamera->pCanvas->half_screen_height,
+                1.0f / (float)rdCamera_g_pCurCamera->focalLength, yaw);
+    const float rot[9] = { (float)m->rvec.x, (float)m->rvec.y, (float)m->rvec.z,
+                           (float)m->lvec.x, (float)m->lvec.y, (float)m->lvec.z,
+                           (float)m->uvec.x, (float)m->uvec.y, (float)m->uvec.z };
+    if (uniform_k1SkyRot >= 0) glUniformMatrix3fv(uniform_k1SkyRot, 1, GL_FALSE, rot);
+    if (uniform_k1SkyFwd >= 0) glUniform2f(uniform_k1SkyFwd, fx, fy);
+}
+
 void std3D_DrawRenderList()
 {
     if (Main_bHeadless) return;
@@ -4027,6 +4057,7 @@ void std3D_DrawRenderList()
     if (uniform_k1GlowHi >= 0) glUniform1i(uniform_k1GlowHi, 6);
     if (uniform_k1A2C >= 0) glUniform1i(uniform_k1A2C, (std3D_K1_MsaaActive() && jkPlayer_bK1AlphaToCoverage) ? 1 : 0);
     if (uniform_k1HdrLight >= 0) glUniform1f(uniform_k1HdrLight, (std3D_pFb && std3D_pFb->bHdr) ? 1.0f : 0.0f);
+    std3D_K1_SetSkyUniforms();
     if (uniform_k1Pal0 >= 0) {
         const uint8_t* pal0 = (const uint8_t*)worldpal_data;
         glUniform3f(uniform_k1Pal0, pal0[0] / 255.0f, pal0[1] / 255.0f, pal0[2] / 255.0f);

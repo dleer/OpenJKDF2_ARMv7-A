@@ -700,6 +700,7 @@ typedef struct rdProcEntry
     int32_t y_min_related;
     int32_t y_max_related;
     uint32_t vertexColorMode;
+    flex_t k1SkyScale; // Added (K1): horizon sky, texels per radian (0 = not sky)
 } rdProcEntry;
 
 typedef struct v11_struct

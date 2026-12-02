@@ -116,6 +116,7 @@ rdProcEntry *rdCache_GetProcEntry()
 
     // Added: Try and prevent weird issues.
     out_procEntry->material = NULL;
+    out_procEntry->k1SkyScale = 0.0; // Added (K1)
 
     return out_procEntry;
 }
@@ -891,6 +892,13 @@ int rdCache_SendFaceListToHardware()
 #endif
                 }
 
+#ifdef SDL2_RENDER
+                // Added (K1): horizon sky. The shader works out the sky coordinates per
+                // pixel from the view direction; a negative light level marks the face
+                // and carries the scale (texels per radian / texture width).
+                if (active_6c->k1SkyScale > 0.0 && actual_width > 0.0)
+                    rdCache_aHWVertices[rdCache_totalVerts].lightLevel = -(active_6c->k1SkyScale / actual_width);
+#endif
                 red_and_alpha = vertex_r;
                 v45 = active_6c->colormap;
                 if ( v45 != rdColormap_pIdentityMap )
