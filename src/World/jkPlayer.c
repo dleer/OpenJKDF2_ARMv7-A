@@ -70,6 +70,18 @@ int jkPlayer_bUseOldPlayerPhysics = 0;
 int jkPlayer_bLedgeSqueeze = 0;
 int jkPlayer_bEqualStrafeSpeed = 1; // Added: Optional equal forward and sidestep speed.
 flex_t jkPlayer_hudScale = 2.0;
+
+// Added (K1): with integer scaling on, the HUD uses a whole-number scale too, so
+// every HUD texel maps to an exact NxN block of pixels (no shimmering/blur).
+void jkPlayer_K1_SnapHudScale(void)
+{
+    extern int Window_bMenuIntegerScale;
+    if (!Window_bMenuIntegerScale)
+        return;
+    flex_t s = (flex_t)(int)(jkPlayer_hudScale + 0.5f);
+    if (s < 1.0f) s = 1.0f;
+    jkPlayer_hudScale = s;
+}
 flex_t jkPlayer_crosshairLineWidth = 1.0;
 flex_t jkPlayer_crosshairScale = 1.0;
 flex_t jkPlayer_canonicalCogTickrate = CANONICAL_COG_TICKRATE;
@@ -844,6 +856,7 @@ int jkPlayer_ReadConf(char16_t *name)
         jkPlayer_bFastMissionText = stdJSON_GetBool(ext_fpath, "bFastMissionText", jkPlayer_bFastMissionText);
 #endif
         jkPlayer_hudScale = stdJSON_GetFloat(ext_fpath, "hudScale", jkPlayer_hudScale);
+        jkPlayer_K1_SnapHudScale(); // Added (K1)
         jkPlayer_crosshairLineWidth = stdJSON_GetFloat(ext_fpath, "crosshairLineWidth", jkPlayer_crosshairLineWidth);
         jkPlayer_crosshairScale = stdJSON_GetFloat(ext_fpath, "crosshairScale", jkPlayer_crosshairScale);
         jkPlayer_canonicalCogTickrate = stdJSON_GetFloat(ext_fpath, "canonicalCogTickrate", jkPlayer_canonicalCogTickrate);

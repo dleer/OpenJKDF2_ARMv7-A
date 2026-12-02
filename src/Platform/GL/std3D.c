@@ -2298,6 +2298,9 @@ void std3D_DrawMenu()
         std3D_DrawMenuSubrect(0, 128, menu_w, menu_h-256, 0, 128, 0.0);
 
         float hudScale = Window_ySize / 480.0;
+        // Added (K1): whole-number scale with integer scaling on (1080p: 2x, not 2.25x)
+        if (Window_bMenuIntegerScale && hudScale >= 1.0f)
+            hudScale = (float)(int)hudScale;
 
         /*if (menu_w >= 3600)
             hudScale = 4;
@@ -2317,6 +2320,8 @@ void std3D_DrawMenu()
         float textScale = hudScale;
         if (jkDev_BMFontHeight > 11) {
             textScale *= 11.0 / (float)jkDev_BMFontHeight;
+            if (Window_bMenuIntegerScale && textScale >= 1.0f)
+                textScale = (float)(int)textScale; // Added (K1)
         }
         float textWidth = menu_w - (48*2);
         float textHeight = jkDev_BMFontHeight * 5.5;

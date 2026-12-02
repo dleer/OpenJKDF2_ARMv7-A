@@ -158,6 +158,7 @@ extern int jkPlayer_k1Msaa;             // Added (K1): 0=off, 1=2x, 2=4x
 extern int jkPlayer_bK1AlphaToCoverage; // Added (K1): smooth cut-out edges with MSAA
 extern flex_t jkPlayer_gamma;
 extern flex_t jkPlayer_hudScale;
+void jkPlayer_K1_SnapHudScale(void); // Added (K1)
 extern flex_t jkPlayer_crosshairLineWidth;
 extern flex_t jkPlayer_crosshairScale;
 extern flex_t jkPlayer_canonicalCogTickrate;

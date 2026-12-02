@@ -2562,21 +2562,27 @@ void sithControl_MapDefaultsJoystick() {
         mapped->binaryAxisVal = 1.5;
     }
 
-    sithControl_DefaultHelper(INPUT_FUNC_USELASTSELECTED, KEY_JOY1_B1, 2); // a
+    // Added (K1): modern Xbox-style shooter layout.
+    //   RT fire / LT secondary fire, A jump, B crouch, X use/activate, Y next weapon,
+    //   LB use Force power, RB use inventory item, L3 previous weapon, R3 melee (fists/saber),
+    //   d-pad up/down cycle items, left/right cycle Force powers, View/Back map, Menu/Start pause.
+    sithControl_BindControl(INPUT_FUNC_JUMP, KEY_JOY1_B1, 0); // a
     sithControl_DefaultHelper(INPUT_FUNC_DUCK, KEY_JOY1_B2, 2); // b
     sithControl_DefaultHelper(INPUT_FUNC_ACTIVATE, KEY_JOY1_B3, 2); // x
-    sithControl_BindControl(INPUT_FUNC_JUMP, KEY_JOY1_B4, 0); // y
+    sithControl_BindControl(INPUT_FUNC_NEXTWEAPON, KEY_JOY1_B4, 0); // y
 
-    sithControl_DefaultHelper(INPUT_FUNC_USEINV, KEY_JOY1_B8, 2); // lstick click
-    sithControl_DefaultHelper(INPUT_FUNC_USESKILL, KEY_JOY1_B9, 2); // rstick click
+    sithControl_BindControl(INPUT_FUNC_MAP, KEY_JOY1_B5, 0); // back / view
+
+    sithControl_BindControl(INPUT_FUNC_PREVWEAPON, KEY_JOY1_B8, 0); // lstick click
+    sithControl_BindControl(INPUT_FUNC_SELECT1, KEY_JOY1_B9, 0); // rstick click: fists / saber
 
     sithControl_BindControl(INPUT_FUNC_NEXTINV, KEY_JOY1_HUP, 0);
     sithControl_BindControl(INPUT_FUNC_PREVINV, KEY_JOY1_HDOWN, 0);
     sithControl_BindControl(INPUT_FUNC_PREVSKILL, KEY_JOY1_HLEFT, 0);
     sithControl_BindControl(INPUT_FUNC_NEXTSKILL, KEY_JOY1_HRIGHT, 0);
 
-    sithControl_BindControl(INPUT_FUNC_PREVWEAPON, KEY_JOY1_B10, 0); // lbump
-    sithControl_BindControl(INPUT_FUNC_NEXTWEAPON, KEY_JOY1_B11, 0); // rbump
+    sithControl_DefaultHelper(INPUT_FUNC_USESKILL, KEY_JOY1_B10, 2); // lbump: Force power
+    sithControl_DefaultHelper(INPUT_FUNC_USEINV, KEY_JOY1_B11, 2); // rbump: inventory item
 
     sithControl_DefaultHelper(INPUT_FUNC_FIRE2, KEY_JOY1_B16, 2); // ltrig
     sithControl_DefaultHelper(INPUT_FUNC_FIRE1, KEY_JOY1_B17, 2); // rtrig

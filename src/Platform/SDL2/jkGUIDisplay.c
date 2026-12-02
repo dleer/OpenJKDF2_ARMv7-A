@@ -295,6 +295,7 @@ int jkGuiDisplay_ShowAdvanced()
             jkPlayer_k1Msaa = jkGuiDisplay_aElementsAdvanced[20].selectedTextEntry;
             Window_SetGlNoError(jkGuiDisplay_aElementsAdvanced[21].selectedTextEntry); // recreates the GL context if changed
             Window_SetMenuIntegerScale(jkGuiDisplay_aElementsAdvanced[22].selectedTextEntry);
+            jkPlayer_K1_SnapHudScale(); // Added (K1)
             // MSAA and the current SSAO can't run together; the setting just chosen wins.
             if (jkPlayer_k1Msaa)
                 jkPlayer_enableSSAO = 0;
@@ -389,6 +390,7 @@ continue_menu:
         if (jkPlayer_hudScale > 100.0) {
             jkPlayer_hudScale = 100.0;
         }
+        jkPlayer_K1_SnapHudScale(); // Added (K1)
 
         jkPlayer_WriteConf(jkPlayer_playerShortName);
 

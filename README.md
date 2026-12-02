@@ -19,9 +19,28 @@ adb push <your JK folder>/. /sdcard/Android/data/org.openjkdf2.app/files/jk1/
 ```
 Launch the app once first so Android creates the `files/` folder.
 
-**Controllers.** The NVIDIA Shield Controller (and other Android gamepads) work out of the box with an Xbox-style default layout; the on-screen touch controls hide automatically while a physical controller is connected. In menus, the d-pad or left stick moves between controls and adjusts a highlighted slider (hold to repeat); the on-screen keyboard only opens when you press A on a text box (or tap it), and B closes it. The highlighted slider has a gold outline. Options that currently have no effect (for example *MSAA alpha to coverage* while MSAA is off) are shown dimmed and can't be selected. If a controller is detected but does nothing, capture `adb logcat` while pressing buttons and open an issue — lines tagged `OpenJKDF2Input` and `SDL Gamepad` show how the controller was recognised.
+**Controllers.** The NVIDIA Shield Controller (and other Android gamepads) work out of the box with a modern shooter layout; the on-screen touch controls hide automatically while a physical controller is connected.
+
+| Control | In game |
+|---|---|
+| Left stick / right stick | Move / look |
+| RT / LT | Fire / secondary fire |
+| A / B / X | Jump / crouch / use (doors, switches) |
+| Y | Next weapon |
+| L3 (click left stick) | Previous weapon |
+| R3 (click right stick) | Fists or lightsaber (melee) |
+| LB / RB | Use selected Force power / use selected item |
+| D-pad left/right, up/down | Choose Force power, choose item |
+| Back (Shield back arrow, Xbox View) | Map; hold for the pause menu |
+| Start (Shield ▶, Xbox Menu) | Pause menu |
+
+The layout only uses buttons the original Shield Controller has (the NVIDIA/Home button stays with Android). Bindings saved by an older build are kept: use *Setup → Controls → Joystick → Restore defaults* to switch to this layout. In menus, Back and B go back.
+
+In menus, the d-pad or left stick moves between controls and adjusts a highlighted slider (hold to repeat; A on a slider does nothing, so it can't close the page by accident); the on-screen keyboard only opens when you press A on a text box (or tap it), and B closes it. The highlighted slider has a gold outline. Options that currently have no effect (for example *MSAA alpha to coverage* while MSAA is off) are shown dimmed and can't be selected. If a controller is detected but does nothing, capture `adb logcat` while pressing buttons and open an issue — lines tagged `OpenJKDF2Input` and `SDL Gamepad` show how the controller was recognised.
 
 **Updating.** Every release is signed with the same key and carries an increasing version code, so a new APK installs over the old one and keeps your game data and saves. **Do not uninstall to update:** uninstalling deletes `Android/data/org.openjkdf2.app`, including your game data and saves (back it up with `adb pull /sdcard/Android/data/org.openjkdf2.app/files` first if you must). The installed version is shown in *Settings → Apps → OpenJKDF2* as `<engine version>-armv7.<build number>+<commit>`.
+
+**Cheats and level select.** In single player, the pause menu has a *Cheats* page: toggles for invincibility, disabling enemy AI, flying, no clipping, unlimited ammo and Force, one-hit kills, slow motion and fullbright, buttons for all weapons, all items, full health, full Force, revealing the map, Force level-up and light/dark side mastery (DF2 only), and a list of the episode's levels to jump to (or skip to the next level). They use the same code as the typed cheat codes.
 
 **CPU requirement.** The native code is compiled for the Cortex-A15 generation (VFPv4 with fused multiply-add, hardware integer divide). It runs on the Tegra K1 and on any newer ARM CPU that can run 32-bit apps (Cortex-A7/A15/A17 and every ARMv8 core with 32-bit support), but not on older Cortex-A9/A8/A5 devices such as Tegra 2/3.
 
@@ -37,7 +56,7 @@ Launch the app once first so Android creates the `files/` folder.
 - *MSAA alpha to coverage*: with MSAA on, also smooths the edges of see-through textures (grates, fences, railings).
 - *Anisotropic filtering* (Off / 2x / 4x / 8x / 16x): keeps textures sharp at steep angles. Needs *Texture filtering* (Display page) on.
 - *Anti-aliasing (MSAA)* (Off / 2x / 4x): smooths polygon edges. Can't run together with SSAO: turning MSAA on turns SSAO off, and turning SSAO on turns MSAA off.
-- *Integer menu scaling* (on by default): draws the 640×480 menus at the largest whole-number scale that fits (2× = 1280×960 on a 1080p screen), so every menu pixel is the same size, instead of stretching them to the full height (2.25×, uneven pixels). Saved for all players. The multiplayer character screen still uses the full-height layout.
+- *Integer menu and HUD scaling* (on by default): draws the 640×480 menus at the largest whole-number scale that fits (2× = 1280×960 on a 1080p screen), so every menu pixel is the same size, instead of stretching them to the full height (2.25×, uneven pixels). The in-game HUD follows suit: the *HUD scale* setting is rounded to a whole number (default 2), and the classic full-screen HUD path uses 2× instead of 2.25× at 1080p. Saved for all players. The multiplayer character screen still uses the full-height layout.
 - *Skip GL error checking*: asks the driver for a `KHR_no_error` context, which skips per-call error checks (less CPU per draw call). Applies immediately (the GL context is recreated) and is saved for all players. The log says `GL error checking off (KHR_no_error)` when the driver accepted it.
 
   With *Texture filtering* on, the world's 256-color textures are converted to true color once when they load, with mipmaps, instead of looking up the palette for every pixel. It looks the same up close and shimmers less in the distance.

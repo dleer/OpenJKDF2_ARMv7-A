@@ -67,6 +67,15 @@ The menu and overlay buffers are screen-sized: 1920×1080 bytes, about 2 MB each
 - **K1 relevance:** CPU and GPU share 14.9 GB/s. Writing, scanning and uploading 2 MB buffers several times a frame wasted CPU time and also took memory bandwidth from the GPU.
 - **Measured:** frame prep + HUD went from 14.3 ms to ~0.7 ms of CPU, presentation from 5.2 ms to ~2.4 ms, and GPU UI time from 4.0 ms to 1.2 ms.
 
+### Integer scaling of menus and HUD
+
+The 2D art is drawn for 640×480. At 1080p the natural scale is 2.25×, which makes every fourth source pixel one screen pixel wider or taller than its neighbours: text and HUD edges look uneven and shimmer as things move. With *Integer menu and HUD scaling* on (default):
+
+- menus are drawn at the largest whole-number scale that fits (`Window_GetMenuRect`: 2× = 1280×960 at 1080p, centred), and touch/mouse coordinates use the same rectangle;
+- the GPU HUD scale (`jkPlayer_hudScale`) is rounded to a whole number when settings are loaded or saved (`jkPlayer_K1_SnapHudScale`), and the full-screen classic HUD path in `std3D_DrawMenu` floors its 2.25× to 2×, including the message text scale.
+
+Each source pixel becomes an exact 2×2 block. Sampling is nearest-neighbour, so this costs nothing extra; the smaller menu quad actually touches ~20% fewer pixels than the full-height one.
+
 ### Scene buffer formats and the composite
 
 - ***Single-pass combine***: the original composite drew the scene color and the glow as two blended full-screen passes. The single-pass version reads both in one shader and writes the screen once. This saves one full-screen read-modify-write: ~0.6 ms of GPU post time.

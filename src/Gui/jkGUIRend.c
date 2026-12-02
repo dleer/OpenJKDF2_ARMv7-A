@@ -3215,6 +3215,7 @@ void jkGuiRend_UpdateController()
         return;
     }
     static int lastB1 = 0;
+    static int b1Swallow = 0; // Added (K1): A press consumed, ignore until released
     static int keyboardShowedLastUpdate = 0;
     static jkGuiElement* currentKeyboardFocusedElement = NULL;
     static int prev_stdControl_bControlsActive = 0;
@@ -3299,8 +3300,21 @@ void jkGuiRend_UpdateController()
         && (jkGuiRend_activeMenu->lastMouseOverClickable == NULL
             || jkGuiRend_activeMenu->lastMouseOverClickable == jkGuiRend_activeMenu->focusedElement)) {
         jkGuiRend_pKeyboardTextbox = jkGuiRend_activeMenu->focusedElement;
+        b1Swallow = 1; // consumed until released
+    }
+
+    // Added (K1): A on a slider must not act as Return (which "OKs" the whole page).
+    // Left/right already adjust the slider; A just stays on it.
+    if (!lastB1 && valB1 && !b1Swallow) {
+        jkGuiElement* pOver = jkGuiRend_activeMenu->lastMouseOverClickable;
+        if (pOver && pOver->type == ELEMENT_SLIDER && pOver->bIsVisible)
+            b1Swallow = 1;
+    }
+
+    if (b1Swallow) {
+        if (!valB1) b1Swallow = 0;
         lastB1 = valB1;
-        valB1 = 0; // consumed
+        goto k1_after_b1;
     }
 
     if (!lastB1 && valB1) {
@@ -3338,6 +3352,7 @@ void jkGuiRend_UpdateController()
         }
     }
     lastB1 = valB1;
+k1_after_b1:
 
     if (stdControl_ReadKey(KEY_JOY1_B2, &val) && val && jkGuiRend_pKeyboardTextbox) {
         // Added (K1): B closes the on-screen keyboard first

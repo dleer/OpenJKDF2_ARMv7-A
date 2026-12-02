@@ -13,5 +13,6 @@
 void jkGuiEsc_Startup();
 void jkGuiEsc_Shutdown();
 void jkGuiEsc_Show();
+void jkGuiEsc_K1_GameplayTick(void); // Added (K1)
 
 #endif // _JKGUIESC_H

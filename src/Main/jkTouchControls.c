@@ -75,10 +75,10 @@ typedef struct jkTouchButton
 // arrangement plus the familiar ABXY colours is the whole affordance.
 static const jkTouchButton jkTouchControls_aButtons[JKTOUCH_MAX_BUTTONS] = {
     // ABXY diamond, upper right, above the right stick.
-    { 0.895f, 0.600f, 0.060f, KEY_JOY1_B1,     0x6C, 0xC2, 0x4A }, // A  green   use last selected
-    { 0.948f, 0.490f, 0.060f, KEY_JOY1_B2,     0xE0, 0x2B, 0x2B }, // B  red     duck
-    { 0.842f, 0.490f, 0.060f, KEY_JOY1_B3,     0x3A, 0x7B, 0xD5 }, // X  blue    activate
-    { 0.895f, 0.380f, 0.060f, KEY_JOY1_B4,     0xF2, 0xC5, 0x11 }, // Y  yellow  jump
+    { 0.895f, 0.600f, 0.060f, KEY_JOY1_B1,     0x6C, 0xC2, 0x4A }, // A  green   jump
+    { 0.948f, 0.490f, 0.060f, KEY_JOY1_B2,     0xE0, 0x2B, 0x2B }, // B  red     crouch
+    { 0.842f, 0.490f, 0.060f, KEY_JOY1_B3,     0x3A, 0x7B, 0xD5 }, // X  blue    use / activate
+    { 0.895f, 0.380f, 0.060f, KEY_JOY1_B4,     0xF2, 0xC5, 0x11 }, // Y  yellow  next weapon
 
     // D-pad, upper left, above the left stick: inventory and Force cycling.
     { 0.105f, 0.380f, 0.048f, KEY_JOY1_HUP,    0x78, 0x78, 0x78 }, // up     next inv
@@ -89,19 +89,19 @@ static const jkTouchButton jkTouchControls_aButtons[JKTOUCH_MAX_BUTTONS] = {
     // Triggers and shoulders along the top edge. The right trigger is primary
     // fire and gets the biggest target, being the most used control in the game.
     { 0.930f, 0.90f, 0.058f, KEY_JOY1_B17,    0xC8, 0xC8, 0xC8 }, // RT  fire 1
-    { 0.930f, 0.75f, 0.044f, KEY_JOY1_B11,    0x90, 0x90, 0x90 }, // RB  next weapon
+    { 0.930f, 0.75f, 0.044f, KEY_JOY1_B11,    0x90, 0x90, 0x90 }, // RB  use inventory item
     { 0.070f, 0.90f, 0.058f, KEY_JOY1_B16,    0xC8, 0xC8, 0xC8 }, // LT  fire 2
-    { 0.070f, 0.75f, 0.044f, KEY_JOY1_B10,    0x90, 0x90, 0x90 }, // LB  prev weapon
+    { 0.070f, 0.75f, 0.044f, KEY_JOY1_B10,    0x90, 0x90, 0x90 }, // LB  use Force power
 
     // Back/Start, tucked inboard of the sticks along the bottom so they clear
     // both the level title at the top centre and the home indicator.
-    { 0.455f, 0.900f, 0.038f, KEY_JOY1_B5,     0x88, 0x88, 0x88 }, // Back
+    { 0.455f, 0.900f, 0.038f, KEY_JOY1_B5,     0x88, 0x88, 0x88 }, // Back  map
     { 0.545f, 0.900f, 0.038f, KEY_JOY1_B7,     0x88, 0x88, 0x88 }, // Start (menu)
 };
 
 // Index of Start in the table above; it additionally drives the shared
 // "controller pressed escape" hack rather than a binding, exactly as a real
-// pad's Start/Back do in Window.c.
+// pad's Start does in Window.c.
 #define JKTOUCH_BTN_START       (13)
 
 // Sticks, same normalization as the buttons.
@@ -601,8 +601,8 @@ int jkTouchControls_HandleSdlEvent(void* pEventRaw)
         if (assign >= 0) {
             jkTouchControls_aButtonHeld[assign] = 1;
             if (assign == JKTOUCH_BTN_START) {
-                // Start/Back are not bound to an INPUT_FUNC_*; on a real pad
-                // Window.c turns them into an Escape keypress. Mirror that so
+                // Start is not bound to an INPUT_FUNC_*; on a real pad
+                // Window.c turns it into an Escape keypress (Back is the map). Mirror that so
                 // the virtual Start opens the menu.
                 stdControl_bControllerEscapeKey = 1;
             }

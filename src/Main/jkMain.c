@@ -728,6 +728,9 @@ void jkMain_GameplayTick(int a2)
         return;
     }
 
+    // Added (K1): level jump / skip queued from the pause menu's Cheats page
+    jkGuiEsc_K1_GameplayTick();
+
 #ifdef DC_AUTOEXIT_MS
     // Added: quit to menu after N ms of gameplay (headless soak/teardown tests;
     // pairs with DC_AUTOBOOT_MAP, e.g. -DDC_AUTOEXIT_MS=90000).

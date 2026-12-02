@@ -76,6 +76,11 @@ int Window_isHiDpi = 0;
 int Window_isFullscreen = 0;
 int Window_needsRecreate = 0;
 int Window_bGlNoError = 0; // Added (K1): request a KHR_no_error GL context
+// Added (K1): gamepad Back button state (see SDL_GAMEPAD_BUTTON_BACK handling)
+static int Window_k1BackHeld = 0;
+static int Window_k1BackFired = 0;
+static int Window_k1BackEscape = 0;
+static uint64_t Window_k1BackDownMs = 0;
 int Window_bMenuIntegerScale = 1; // Added (K1): draw 640x480 menus at a whole-number scale
 
 // Added (K1): where the 640x480 menu canvas goes in a window of winW x winH
@@ -1271,8 +1276,23 @@ void Window_SdlUpdate()
             case SDL_EVENT_GAMEPAD_BUTTON_UP:
                 if (bIsGamepad) {
                     //stdPlatform_Printf("gpad button %d, %d\n", event.gbutton.button, event.gbutton.state);
-                    if (event.gbutton.button == SDL_GAMEPAD_BUTTON_START || event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) {
+                    if (event.gbutton.button == SDL_GAMEPAD_BUTTON_START) { // Added (K1): Back/View is the map in game
                         stdControl_bControllerEscapeKey = event.gbutton.down;
+                    }
+                    else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) {
+                        // Added (K1): Back (Shield controller back arrow / Xbox View) is "back" in
+                        // menus, the map in game (via the binding), and a long hold opens the
+                        // pause menu, for pads whose Start is missing or taken by the system.
+                        Window_k1BackHeld = event.gbutton.down;
+                        Window_k1BackFired = 0;
+                        Window_k1BackEscape = 0;
+                        if (event.gbutton.down) {
+                            Window_k1BackDownMs = SDL_GetTicks();
+                            if (jkGuiRend_menuNestDepth) {
+                                Window_k1BackEscape = 1;
+                                Window_k1BackFired = 1;
+                            }
+                        }
                     }
                     else if (jkCutscene_isRendering && event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) { // y
                         Window_msg_main_handler(g_hWnd, WM_KEYFIRST, VK_SPACE, 0);
@@ -1317,12 +1337,19 @@ void Window_SdlUpdate()
         }
     }
 
+    // Added (K1): long-held Back opens the pause menu
+    if (Window_k1BackHeld && !Window_k1BackFired && (SDL_GetTicks() - Window_k1BackDownMs) >= 700) {
+        Window_k1BackEscape = 1;
+        Window_k1BackFired = 1;
+    }
+
     // HACK: Escape key for controllers
-    if (stdControl_bControllerEscapeKey && !stdControl_bControllerEscapeKey_last) {
+    int bEscNow = stdControl_bControllerEscapeKey || Window_k1BackEscape;
+    if (bEscNow && !stdControl_bControllerEscapeKey_last) {
         Window_msg_main_handler(g_hWnd, WM_KEYFIRST, VK_ESCAPE, 0);
         Window_msg_main_handler(g_hWnd, WM_CHAR, VK_ESCAPE, 0);
     }
-    stdControl_bControllerEscapeKey_last = stdControl_bControllerEscapeKey;
+    stdControl_bControllerEscapeKey_last = bEscNow;
     
     if (Window_resized)
     {

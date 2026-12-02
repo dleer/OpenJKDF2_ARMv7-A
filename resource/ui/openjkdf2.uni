@@ -66,8 +66,8 @@ MSGS 138          # <--- DON'T FORGET TO UPDATE THIS COUNT
    "GUIEXT_MSAA"                          0 "Anti-aliasing (MSAA)"
    "GUIEXT_MSAA_HINT"                     0 "Smooths polygon edges. Turns SSAO off."
    "GUIEXT_EN_GL_NO_ERROR"                0 "Skip GL error checking"
-   "GUIEXT_EN_MENU_INTSCALE"              0 "Integer menu scaling"
-   "GUIEXT_EN_MENU_INTSCALE_HINT"         0 "Draw menus at a whole-number scale: even, sharp pixels. Saved for all players."
+   "GUIEXT_EN_MENU_INTSCALE"              0 "Integer menu and HUD scaling"
+   "GUIEXT_EN_MENU_INTSCALE_HINT"         0 "Draw menus and HUD at a whole-number scale: even, sharp pixels. HUD scale rounds to a whole number."
    "GUIEXT_EN_GL_NO_ERROR_HINT"           0 "Driver skips per-call error checks (less CPU). Saved for all players."
 
 # TWL-only for now
