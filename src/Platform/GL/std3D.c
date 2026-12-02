@@ -4345,6 +4345,7 @@ void std3D_K1_DrawSceneRect(int x, int y, int w, int h, uint8_t r, uint8_t g, ui
 
     // Premultiplied (the translucent path blends ONE, ONE_MINUS_SRC_ALPHA)
     uint32_t pr = (r * a) / 255, pg = (g * a) / 255, pb = (b * a) / 255;
+    if (std3D_pFb && std3D_pFb->bHdr) { pr = (pr + 1) >> 1; pg = (pg + 1) >> 1; pb = (pb + 1) >> 1; } // Added (K1): half-scale vertex color under HDR
     uint32_t color = (pb << 0) | (pg << 8) | (pr << 16) | ((uint32_t)a << 24); // shader reads .bgra
 
     D3DVERTEX v[4];

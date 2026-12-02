@@ -318,6 +318,9 @@ int rdCache_SendFaceListToHardware()
     int red_and_alpha; // [esp+98h] [ebp-8h]
     int green; // [esp+9Ch] [ebp-4h]
     int tmpiter;
+    // Added (K1): HDR vertex color range (0..510 stored at half scale)
+    const int k1HdrEnc = rdroid_k1LightCeiling > 1.0;
+    const int k1ColorMax = k1HdrEnc ? 510 : 255;
 
     //printf("b %f %f %f ", rdroid_curColorEffects.tint.x, rdroid_curColorEffects.tint.z, rdroid_curColorEffects.tint.z);
     //printf("%d %d %d\n", rdroid_curColorEffects.filter.x, rdroid_curColorEffects.filter.z, rdroid_curColorEffects.filter.z);
@@ -893,15 +896,15 @@ int rdCache_SendFaceListToHardware()
                 if ( v45 != rdColormap_pIdentityMap )
                 {
                     // Added (K1): with HDR the light can reach 510 here; clamp before
-                    // the 8-bit cast so tinted sectors saturate instead of wrapping dark.
+                    // the cast so tinted sectors saturate instead of wrapping dark.
                     v47 = v45->tint.y * (flex_d_t)green;
-                    vertex_r = (uint8_t)stdMath_ClampInt((int)(v45->tint.x * (flex_d_t)red_and_alpha), 0, 255);
+                    vertex_r = stdMath_ClampInt((int)(v45->tint.x * (flex_d_t)red_and_alpha), 0, k1ColorMax);
                     red_and_alpha = vertex_r;
-                    v48 = stdMath_ClampInt((int)v47, 0, 255);
+                    v48 = stdMath_ClampInt((int)v47, 0, k1ColorMax);
                     v49 = v45->tint.z * (flex_d_t)blue;
-                    vertex_g = (uint8_t)v48;
-                    green = (uint8_t)v48;
-                    vertex_b = (uint8_t)stdMath_ClampInt((int)v49, 0, 255);
+                    vertex_g = (int)v48;
+                    green = (int)v48;
+                    vertex_b = stdMath_ClampInt((int)v49, 0, k1ColorMax);
                     flags_idk_ |= 0x8000;
                     blue = vertex_b;
                 }
@@ -939,9 +942,17 @@ int rdCache_SendFaceListToHardware()
                     vertex_b = (__int64)((flex_d_t)blue * rdroid_curColorEffects.fade);
                 }
 
-                vertex_r = stdMath_ClampInt(vertex_r, 0, 255);
-                vertex_g = stdMath_ClampInt(vertex_g, 0, 255);
-                vertex_b = stdMath_ClampInt(vertex_b, 0, 255);
+                // Added (K1): with HDR the vertex color is stored at half scale (0..510 ->
+                // 0..255) and the shader doubles it, so light above 1.0 interpolates
+                // linearly across the triangle instead of saturating at each vertex.
+                vertex_r = stdMath_ClampInt(vertex_r, 0, k1ColorMax);
+                vertex_g = stdMath_ClampInt(vertex_g, 0, k1ColorMax);
+                vertex_b = stdMath_ClampInt(vertex_b, 0, k1ColorMax);
+                if (k1HdrEnc) {
+                    vertex_r = (vertex_r + 1) >> 1;
+                    vertex_g = (vertex_g + 1) >> 1;
+                    vertex_b = (vertex_b + 1) >> 1;
+                }
 
                 v52 = active_6c;
                 final_vertex_color = vertex_b | (((uint8_t)vertex_g | ((vertex_a | (uint8_t)vertex_r) << 8)) << 8);
@@ -1282,6 +1293,11 @@ skip_colormap_deref:
             v94 = stdMath_ClampInt(v94, 0, 0xFF);
             v103 = blue;
             v103 = stdMath_ClampInt(v103, 0, 0xFF);
+            if (k1HdrEnc) { // Added (K1): half-scale vertex color under HDR (see above)
+                v96 = (v96 + 1) >> 1;
+                v94 = (v94 + 1) >> 1;
+                v103 = (v103 + 1) >> 1;
+            }
             v104 = v103 | (((uint8_t)v94 | ((alpha_upshifta | (uint8_t)v96) << 8)) << 8);
             rdCache_aHWVertices[rdCache_totalVerts].color = v104;
             rdCache_aHWVertices[rdCache_totalVerts].tu = 0.0;
