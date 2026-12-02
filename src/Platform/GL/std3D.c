@@ -4115,6 +4115,42 @@ void std3D_UnloadAllTextures()
 #endif
 }
 
+// Added (K1): a flat translucent rectangle drawn into the 3D scene right now, in
+// 2D-buffer pixel coordinates (the same space as rdCache's screen vertices). Used
+// for weapon-wheel slot backgrounds, which must sit under the 3D weapon models.
+void std3D_K1_DrawSceneRect(int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    if (Main_bHeadless || w <= 0 || h <= 0) return;
+    if (GL_tmpVerticesAmt + 4 >= STD3D_MAX_VERTICES || GL_tmpTrisAmt + 2 > STD3D_MAX_TRIS) return;
+
+    // Premultiplied (the translucent path blends ONE, ONE_MINUS_SRC_ALPHA)
+    uint32_t pr = (r * a) / 255, pg = (g * a) / 255, pb = (b * a) / 255;
+    uint32_t color = (pb << 0) | (pg << 8) | (pr << 16) | ((uint32_t)a << 24); // shader reads .bgra
+
+    D3DVERTEX v[4];
+    memset(v, 0, sizeof(v));
+    const float xs[4] = { (float)x, (float)x, (float)(x + w), (float)(x + w) };
+    const float ys[4] = { (float)y, (float)(y + h), (float)(y + h), (float)y };
+    for (int i = 0; i < 4; i++) {
+        v[i].x = xs[i];
+        v[i].y = ys[i];
+        v[i].z = 0.0f;
+        v[i].color = color;
+        v[i].lightLevel = 1.0f;
+    }
+    size_t base = GL_tmpVerticesAmt;
+    std3D_AddRenderListVertices(v, 4);
+
+    rdTri t[2];
+    memset(t, 0, sizeof(t));
+    t[0].v1 = base + 1; t[0].v2 = base + 0; t[0].v3 = base + 2;
+    t[1].v1 = base + 0; t[1].v2 = base + 3; t[1].v3 = base + 2;
+    t[0].flags = t[1].flags = 0x200; // translucent, no depth test or write
+    t[0].texture = t[1].texture = NULL;
+    std3D_AddRenderListTris(t, 2);
+    std3D_DrawRenderList();
+}
+
 void std3D_AddRenderListTris(rdTri *tris, unsigned int num_tris)
 {
     if (Main_bHeadless) return;

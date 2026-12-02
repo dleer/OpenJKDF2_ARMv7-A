@@ -222,4 +222,8 @@ void rdModel3_EnsureMaterialData(rdThing *pRdThing);
 
 //static int (__cdecl *rdModel3_CalcVertexNormals)(rdModel3 *model) = (void*)rdModel3_CalcVertexNormals_ADDR;
 
+// Added (K1): hide the meshes of these hierarchy nodes in the next draws (NULL = none)
+extern const uint8_t* rdModel3_k1pSkipNodeMesh;
+extern uint32_t rdModel3_k1numSkipNodes;
+
 #endif // _RDMODEL3_H

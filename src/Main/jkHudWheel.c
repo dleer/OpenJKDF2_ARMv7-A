@@ -35,6 +35,7 @@
 #include "Primitives/rdVector.h"
 #include "Primitives/rdModel3.h"
 #include "Cog/sithCogParse.h"
+#include "Raster/rdCache.h"
 #include "General/stdHashtbl.h"
 
 #define JKHUDWHEEL_HOLD_MS      (250)    // hold this long to open a wheel instead of tapping
@@ -391,6 +392,7 @@ static rdThing jkHudWheel_aThings[JKHUDWHEEL_MAX_ENTRIES];
 static rdModel3* jkHudWheel_aModels[JKHUDWHEEL_MAX_ENTRIES];
 static rdVector3 jkHudWheel_aCenters[JKHUDWHEEL_MAX_ENTRIES];
 static flex_t jkHudWheel_aRadii[JKHUDWHEEL_MAX_ENTRIES];
+static rdMatrix34 jkHudWheel_aOrient[JKHUDWHEEL_MAX_ENTRIES]; // model axes -> side view
 static int jkHudWheel_bModelsDrawn = 0;
 
 static rdModel3* jkHudWheel_SymbolModel(sithCog* pCog, const char* pName)
@@ -471,8 +473,178 @@ static rdModel3* jkHudWheel_FindSibling(rdModel3* pPov)
     return pBest;
 }
 
+// ---------------------------------------------------------------------------
+// Pickup models. A pickup is an item template with a model and a script; what
+// makes it "the Bryar pickup" is code in that script, e.g. ChangeInv(player, 2, 1)
+// when it's touched. So the compiled script is scanned for calls to the
+// inventory verbs with a constant bin (an int literal, or a local int symbol
+// holding one) and each weapon bin is mapped to the template's model. Works for
+// DF2, MotS and mods without any name lists.
+// ---------------------------------------------------------------------------
+
+typedef struct jkHudWheelScanVal
+{
+    int bKnown;
+    int value;
+    const SithCogSymbol* pVerb; // set when the pushed symbol is one of the inventory verbs
+} jkHudWheelScanVal;
+
+static rdModel3* jkHudWheel_aPickupModels[SITHBIN_NUMBINS];
+static const char* jkHudWheel_aPickupNames[SITHBIN_NUMBINS];
+static SithWorld* jkHudWheel_pPickupWorld = NULL;
+static SithWorld* jkHudWheel_pPickupStatic = NULL;
+
+static const SithCogSymbol* jkHudWheel_GlobalVerb(const char* pName)
+{
+    char name[32];
+    if (!sithCog_g_pSymbolTable)
+        return NULL;
+    stdString_SafeStrCopy(name, pName, sizeof(name));
+    return sithCogParse_GetSymbol(sithCog_g_pSymbolTable, name);
+}
+
+static void jkHudWheel_ScanScript(SithCogScript* pScript, rdModel3* pModel, const char* pTemplateName)
+{
+    if (!pScript || !pScript->pCode || !pScript->pSymbolTable)
+        return;
+    const SithCogSymbol* aVerbs[3] = {
+        jkHudWheel_GlobalVerb("changeinv"),
+        jkHudWheel_GlobalVerb("setinv"),
+        jkHudWheel_GlobalVerb("setinvavailable"),
+    };
+
+    jkHudWheelScanVal stack[32];
+    int sp = 0;
+    #define K1_PUSH(k, v, verb) do { if (sp == 32) { memmove(stack, stack + 1, sizeof(stack[0]) * 31); sp = 31; } \
+        stack[sp].bKnown = (k); stack[sp].value = (v); stack[sp].pVerb = (verb); sp++; } while (0)
+    #define K1_POP(n) do { sp -= (n); if (sp < 0) sp = 0; } while (0)
+
+    uint32_t pos = 0;
+    uint32_t size = pScript->codeSize;
+    while (pos < size)
+    {
+        int op = pScript->pCode[pos++];
+        switch (op)
+        {
+            case COG_OPCODE_PUSHINT:
+                if (pos >= size) return;
+                K1_PUSH(1, pScript->pCode[pos], NULL);
+                pos++;
+                break;
+            case COG_OPCODE_PUSHFLOAT: {
+                if (pos >= size) return;
+                cog_flex_t f;
+                memcpy(&f, &pScript->pCode[pos], sizeof(f));
+                pos++;
+                int iv = (int)f;
+                K1_PUSH((cog_flex_t)iv == f, iv, NULL);
+                break;
+            }
+            case COG_OPCODE_PUSHSYMBOL: {
+                if (pos >= size) return;
+                SithCogSymbol* pSym = sithCogParse_GetSymbolByID(pScript->pSymbolTable, (unsigned int)pScript->pCode[pos]);
+                pos++;
+                const SithCogSymbol* pVerb = NULL;
+                for (int v = 0; v < 3; v++)
+                    if (pSym && pSym == aVerbs[v]) pVerb = pSym;
+                // A local int with a value (e.g. "int bin=2 local") counts as a constant
+                int bKnown = (!pVerb && pSym && pSym->val.type == SITHCOG_VALUE_INT);
+                K1_PUSH(bKnown, bKnown ? pSym->val.data[0] : 0, pVerb);
+                break;
+            }
+            case COG_OPCODE_PUSHVECTOR:
+                pos += 3;
+                K1_PUSH(0, 0, NULL);
+                break;
+            case COG_OPCODE_ARRAYINDEX:
+            case COG_OPCODE_ADD: case COG_OPCODE_SUB: case COG_OPCODE_MUL: case COG_OPCODE_DIV: case COG_OPCODE_MOD:
+            case COG_OPCODE_CMPGT: case COG_OPCODE_CMPLS: case COG_OPCODE_CMPEQ: case COG_OPCODE_CMPLE:
+            case COG_OPCODE_CMPGE: case COG_OPCODE_CMPAND: case COG_OPCODE_CMPOR: case COG_OPCODE_CMPNE:
+            case COG_OPCODE_ANDI: case COG_OPCODE_ORI: case COG_OPCODE_XORI:
+                K1_POP(2);
+                K1_PUSH(0, 0, NULL);
+                break;
+            case COG_OPCODE_NEG:
+            case COG_OPCODE_CMPFALSE:
+                K1_POP(1);
+                K1_PUSH(0, 0, NULL);
+                break;
+            case COG_OPCODE_ASSIGN:
+                K1_POP(2);
+                break;
+            case COG_OPCODE_CALLFUNC:
+                // Stack: ..., thing, bin, amount, verb  (all three verbs take that shape)
+                if (sp >= 4 && stack[sp - 1].pVerb && stack[sp - 3].bKnown) {
+                    int bin = stack[sp - 3].value;
+                    if (bin > 0 && bin < SITHBIN_NUMBINS
+                        && (sithInventory_g_aTypes[bin].flags & ITEMINFO_WEAPON)
+                        && !jkHudWheel_aPickupModels[bin]) {
+                        jkHudWheel_aPickupModels[bin] = pModel;
+                        jkHudWheel_aPickupNames[bin] = pTemplateName;
+                    }
+                }
+                sp = 0;
+                break;
+            case COG_OPCODE_GOFALSE:
+            case COG_OPCODE_GOTRUE:
+            case COG_OPCODE_GO:
+            case COG_OPCODE_CALL:
+                pos++;
+                sp = 0;
+                break;
+            case COG_OPCODE_RET:
+            default:
+                sp = 0;
+                break;
+        }
+    }
+    #undef K1_PUSH
+    #undef K1_POP
+}
+
+static void jkHudWheel_ScanWorldPickups(SithWorld* pWorld)
+{
+    if (!pWorld || !pWorld->aThingTemplates)
+        return;
+    for (int i = 0; i < pWorld->numThingTemplates; i++) {
+        SithThing* pTpl = &pWorld->aThingTemplates[i];
+        if (pTpl->type != SITH_THING_ITEM || !pTpl->pCog || !pTpl->pCog->pScript)
+            continue;
+        if (pTpl->renderData.type != RD_THING_MODEL3 || !pTpl->renderData.model3)
+            continue;
+#ifdef SITH_DEBUG_STRUCT_NAMES
+        const char* pName = pTpl->aName;
+#else
+        const char* pName = NULL;
+#endif
+        jkHudWheel_ScanScript(pTpl->pCog->pScript, pTpl->renderData.model3, pName);
+    }
+}
+
+static void jkHudWheel_BuildPickupMap(void)
+{
+    if (jkHudWheel_pPickupWorld == sithWorld_g_pCurrentWorld && jkHudWheel_pPickupStatic == sithWorld_g_pStaticWorld)
+        return;
+    memset(jkHudWheel_aPickupModels, 0, sizeof(jkHudWheel_aPickupModels));
+    memset(jkHudWheel_aPickupNames, 0, sizeof(jkHudWheel_aPickupNames));
+    jkHudWheel_pPickupWorld = sithWorld_g_pCurrentWorld;
+    jkHudWheel_pPickupStatic = sithWorld_g_pStaticWorld;
+    jkHudWheel_ScanWorldPickups(sithWorld_g_pStaticWorld);
+    jkHudWheel_ScanWorldPickups(sithWorld_g_pCurrentWorld);
+    for (int bin = 0; bin < SITHBIN_NUMBINS; bin++) {
+        if (jkHudWheel_aPickupModels[bin])
+            stdPlatform_Printf("jkHudWheel: pickup for bin %d: %s (%s)\n", bin,
+                               jkHudWheel_aPickupModels[bin]->filename,
+                               jkHudWheel_aPickupNames[bin] ? jkHudWheel_aPickupNames[bin] : "?");
+    }
+}
+
 static rdModel3* jkHudWheel_WeaponModel(int bin)
 {
+    jkHudWheel_BuildPickupMap();
+    if (bin > 0 && bin < SITHBIN_NUMBINS && jkHudWheel_aPickupModels[bin])
+        return jkHudWheel_aPickupModels[bin];
+
     sithCog* pCog = sithInventory_g_aTypes[bin].cog;
     if (!pCog || !pCog->pSymbolTable)
         return NULL;
@@ -487,45 +659,117 @@ static rdModel3* jkHudWheel_WeaponModel(int bin)
     return pModel ? pModel : pPov; // fists have only the view model
 }
 
-// Bounding box of the model's own vertices (its origin is the grip, not the middle)
-static void jkHudWheel_ModelBounds(rdModel3* pModel, rdVector3* pCenter, flex_t* pRadius)
+// Per-slot list of hierarchy nodes whose mesh is hidden (hands on held-weapon models)
+#define JKHUDWHEEL_MAX_NODES (64)
+static uint8_t jkHudWheel_aSkip[JKHUDWHEEL_MAX_ENTRIES][JKHUDWHEEL_MAX_NODES];
+static uint32_t jkHudWheel_aNumNodes[JKHUDWHEEL_MAX_ENTRIES];
+
+static int jkHudWheel_IsHandName(const char* pName)
 {
+    static const char* aParts[] = { "hand", "fist", "fing", "thumb", "palm", "glove", "arm" };
+    char low[40];
+    stdString_SafeStrCopy(low, pName, sizeof(low));
+    for (char* c = low; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 'a' - 'A';
+    for (size_t i = 0; i < sizeof(aParts) / sizeof(aParts[0]); i++)
+        if (strstr(low, aParts[i])) return 1;
+    return 0;
+}
+
+// Fit the model to its slot and turn it to a side view: its longest extent
+// left-right, the middle one up-down, the thinnest facing the camera, keeping
+// the model's own "up" where it is one of the candidates.
+static void jkHudWheel_PrepareModel(int slot, rdModel3* pModel, int bHideHands)
+{
+    uint8_t* pSkip = jkHudWheel_aSkip[slot];
+    memset(pSkip, 0, JKHUDWHEEL_MAX_NODES);
+    jkHudWheel_aNumNodes[slot] = pModel->numHNodes < JKHUDWHEEL_MAX_NODES ? pModel->numHNodes : JKHUDWHEEL_MAX_NODES;
+    if (bHideHands) {
+        for (uint32_t n = 0; n < jkHudWheel_aNumNodes[slot]; n++) {
+            rdHierarchyNode* pNode = &pModel->aHierarchyNodes[n];
+            const char* pMeshName = (pModel->numGeos > 0 && (int)pNode->meshIdx >= 0 && pNode->meshIdx < pModel->aGeos[0].numMeshes)
+                                    ? pModel->aGeos[0].aMeshes[pNode->meshIdx].name : "";
+            if (jkHudWheel_IsHandName(pNode->name) || jkHudWheel_IsHandName(pMeshName)) {
+                pSkip[n] = 1;
+                stdPlatform_Printf("jkHudWheel: %s: hiding node %s (mesh %s)\n", pModel->filename, pNode->name, pMeshName);
+            }
+        }
+    }
+
+    // Bounds of the visible meshes (mesh vertices plus their node's offset)
     rdVector3 mn = {1e9f, 1e9f, 1e9f}, mx = {-1e9f, -1e9f, -1e9f};
     int any = 0;
     if (pModel->numGeos > 0) {
         rdGeoset* pGeo = &pModel->aGeos[0];
         for (uint32_t m = 0; m < pGeo->numMeshes; m++) {
-            rdMesh* pMesh = &pGeo->aMeshes[m];
             rdVector3 ofs = {0, 0, 0};
-            // Meshes hang off hierarchy nodes; add the node's offset when there is one
+            int bHidden = 0;
             for (uint32_t n = 0; n < pModel->numHNodes; n++) {
                 if ((int)pModel->aHierarchyNodes[n].meshIdx == (int)m) {
                     ofs = pModel->aHierarchyNodes[n].pos;
+                    if (n < JKHUDWHEEL_MAX_NODES && pSkip[n]) bHidden = 1;
                     break;
                 }
             }
+            if (bHidden) continue;
+            rdMesh* pMesh = &pGeo->aMeshes[m];
             for (int v = 0; v < pMesh->numVertices; v++) {
                 rdVector3 p = pMesh->aVertices[v];
                 p.x += ofs.x; p.y += ofs.y; p.z += ofs.z;
-                if (p.x < mn.x) mn.x = p.x; if (p.x > mx.x) mx.x = p.x;
-                if (p.y < mn.y) mn.y = p.y; if (p.y > mx.y) mx.y = p.y;
-                if (p.z < mn.z) mn.z = p.z; if (p.z > mx.z) mx.z = p.z;
+                if (p.x < mn.x) mn.x = p.x;
+                if (p.x > mx.x) mx.x = p.x;
+                if (p.y < mn.y) mn.y = p.y;
+                if (p.y > mx.y) mx.y = p.y;
+                if (p.z < mn.z) mn.z = p.z;
+                if (p.z > mx.z) mx.z = p.z;
                 any = 1;
             }
         }
     }
+    rdVector3* pCenter = &jkHudWheel_aCenters[slot];
     if (!any) {
         pCenter->x = pCenter->y = pCenter->z = 0.0f;
-        *pRadius = pModel->radius > 0.0f ? pModel->radius : 0.05f;
+        jkHudWheel_aRadii[slot] = pModel->radius > 0.0f ? pModel->radius : 0.05f;
+        rdMatrix_Identity34(&jkHudWheel_aOrient[slot]);
         return;
     }
     pCenter->x = (mn.x + mx.x) * 0.5f;
     pCenter->y = (mn.y + mx.y) * 0.5f;
     pCenter->z = (mn.z + mx.z) * 0.5f;
-    rdVector3 half = { (mx.x - mn.x) * 0.5f, (mx.y - mn.y) * 0.5f, (mx.z - mn.z) * 0.5f };
-    *pRadius = rdVector_Len3(&half);
-    if (*pRadius < 0.001f)
-        *pRadius = 0.001f;
+    flex_t ext[3] = { mx.x - mn.x, mx.y - mn.y, mx.z - mn.z };
+
+    // Longest axis -> screen right, middle -> up, shortest -> toward the viewer
+    int order[3] = {0, 1, 2};
+    for (int i = 0; i < 2; i++)
+        for (int j = i + 1; j < 3; j++)
+            if (ext[order[j]] > ext[order[i]]) { int t = order[i]; order[i] = order[j]; order[j] = t; }
+    int aLong = order[0], aMid = order[1], aShort = order[2];
+    // A model that already stands up (z is not its thinnest axis and nearly as tall as
+    // its middle extent) keeps z as up, so pickups don't end up on their sides.
+    if (aShort != 2 && aMid != 2 && ext[2] > 0.7f * ext[aMid]) { int t = aMid; aMid = 2; if (aLong == 2) aLong = t; else aShort = t; }
+
+    // Build the 3x3 map: column k = where model axis k goes (camera: x right, y forward, z up)
+    rdVector3 img[3];
+    memset(img, 0, sizeof(img));
+    img[aLong].x = 1.0f;
+    img[aMid].z = 1.0f;
+    // Right-handed: shortest axis image = cross(img[a], img[b]) for the (a, b, c) cyclic order
+    rdVector3 c;
+    int a0 = aShort == 0 ? 1 : 0;           // the two axes other than aShort, in cyclic order
+    int a1 = 3 - aShort - a0;
+    if ((a0 + 1) % 3 != a1) { int t = a0; a0 = a1; a1 = t; }
+    rdVector_Cross3(&c, &img[a0], &img[a1]);
+    img[aShort] = c;
+
+    rdMatrix34* pM = &jkHudWheel_aOrient[slot];
+    pM->rvec = img[0];
+    pM->lvec = img[1];
+    pM->uvec = img[2];
+    pM->scale.x = pM->scale.y = pM->scale.z = 0.0f;
+
+    rdVector3 half = { ext[0] * 0.5f, ext[1] * 0.5f, ext[2] * 0.5f };
+    jkHudWheel_aRadii[slot] = rdVector_Len3(&half);
+    if (jkHudWheel_aRadii[slot] < 0.001f)
+        jkHudWheel_aRadii[slot] = 0.001f;
 }
 
 static void jkHudWheel_FreeModels(void)
@@ -545,8 +789,10 @@ static void jkHudWheel_SetupModels(void)
         return;
     SithThing* pPlayer = jkHudWheel_Player();
     for (int i = 0; i < jkHudWheel_numEntries; i++) {
-        rdModel3* pModel = jkHudWheel_WeaponModel(jkHudWheel_aEntries[i]);
-        stdPlatform_Printf("jkHudWheel: weapon bin %d model %s\n", jkHudWheel_aEntries[i], pModel ? pModel->filename : "(none)");
+        int bin = jkHudWheel_aEntries[i];
+        rdModel3* pModel = jkHudWheel_WeaponModel(bin);
+        int bPickup = (bin > 0 && bin < SITHBIN_NUMBINS && pModel && pModel == jkHudWheel_aPickupModels[bin]);
+        stdPlatform_Printf("jkHudWheel: weapon bin %d model %s%s\n", bin, pModel ? pModel->filename : "(none)", bPickup ? " (pickup)" : "");
         if (!pModel)
             continue;
         rdThing_NewEntry(&jkHudWheel_aThings[i], pPlayer);
@@ -555,8 +801,14 @@ static void jkHudWheel_SetupModels(void)
             continue;
         }
         jkHudWheel_aModels[i] = pModel;
-        jkHudWheel_ModelBounds(pModel, &jkHudWheel_aCenters[i], &jkHudWheel_aRadii[i]);
+        jkHudWheel_PrepareModel(i, pModel, !bPickup);
     }
+}
+
+static void jkHudWheel_SlotColors(int bSel, uint8_t* r, uint8_t* g, uint8_t* b, uint8_t* a)
+{
+    if (bSel) { *r = 0x6E; *g = 0x52; *b = 0x18; *a = 0xD0; } // warm gold tint
+    else      { *r = 0x10; *g = 0x12; *b = 0x1A; *a = 0xB0; } // dark slate
 }
 
 void jkHudWheel_DrawModels(void)
@@ -569,17 +821,30 @@ void jkHudWheel_DrawModels(void)
 
     jkHudWheelLayout L;
     jkHudWheel_GetLayout(&L, NULL);
+    int n = jkHudWheel_numEntries;
+
+    // Slot backgrounds go into the 3D scene first: the 2D layer is drawn after the
+    // scene, so a background there would cover the models.
+    for (int i = 0; i < n; i++) {
+        if (!jkHudWheel_aModels[i])
+            continue;
+        int x, y;
+        jkHudWheel_SlotPos(&L, i, n, &x, &y);
+        uint8_t r, g, b, a;
+        jkHudWheel_SlotColors(i == jkHudWheel_selected, &r, &g, &b, &a);
+        std3D_K1_DrawSceneRect(x - L.box / 2, y - L.box / 2, L.box, L.box, r, g, b, a);
+    }
+    std3D_ClearZBuffer();
+
     flex_t focal = pCam->rdCamera.focalLength;
     flex_t halfW = pCam->rdCamera.pCanvas->half_screen_width;
     flex_t halfH = pCam->rdCamera.pCanvas->half_screen_height;
-    // The wheel is laid out in 2D-buffer pixels; map them onto the 3D canvas
     flex_t toCanvasX = (halfW * 2.0f) / (flex_t)L.W;
     flex_t toCanvasY = (halfH * 2.0f) / (flex_t)L.H;
 
     rdCamera_SetAmbientLight(&pCam->rdCamera, 0.9f);
 
     flex_t t = (flex_t)stdPlatform_GetTimeMsec() * 0.001f;
-    int n = jkHudWheel_numEntries;
     for (int i = 0; i < n; i++)
     {
         if (!jkHudWheel_aModels[i])
@@ -588,9 +853,7 @@ void jkHudWheel_DrawModels(void)
         jkHudWheel_SlotPos(&L, i, n, &sx, &sy);
         flex_t px = ((flex_t)sx * toCanvasX) - halfW;
         flex_t py = ((flex_t)sy * toCanvasY) - halfH;
-        flex_t boxCanvas = (flex_t)L.box * toCanvasY * 0.85f;
-
-        // Depth at which the model's bounding sphere fills the slot
+        flex_t boxCanvas = (flex_t)L.box * toCanvasY * 0.9f;
         flex_t depth = focal * (2.0f * jkHudWheel_aRadii[i]) / boxCanvas;
 
         rdVector3 pos;
@@ -598,12 +861,13 @@ void jkHudWheel_DrawModels(void)
         pos.y = depth;
         pos.z = -py * depth / focal;
 
-        rdVector3 pyr;
-        pyr.x = 12.0f; // look slightly down onto it
-        pyr.y = (i == jkHudWheel_selected) ? (90.0f + fmodf(t * 90.0f, 360.0f)) : (90.0f + 20.0f * sinf(t * 1.5f + (flex_t)i));
-        pyr.z = 0.0f;
-        rdMatrix34 rot;
-        rdMatrix_BuildRotate34(&rot, &pyr);
+        // Turn around the vertical axis (full spin when selected, a gentle sway
+        // otherwise), then tilt a little toward the viewer
+        rdVector3 pyrSpin = { 0.0f, (i == jkHudWheel_selected) ? fmodf(t * 90.0f, 360.0f) : 18.0f * sinf(t * 1.4f + (flex_t)i), 0.0f };
+        rdVector3 pyrTilt = { 15.0f, 0.0f, 0.0f };
+        rdMatrix34 spin, tilt;
+        rdMatrix_BuildRotate34(&spin, &pyrSpin);
+        rdMatrix_BuildRotate34(&tilt, &pyrTilt);
 
         rdVector3 negCenter = jkHudWheel_aCenters[i];
         rdVector_Neg3Acc(&negCenter);
@@ -611,23 +875,23 @@ void jkHudWheel_DrawModels(void)
         rdMatrix34 mat;
         rdMatrix_Copy34(&mat, &pCam->orient);
         rdMatrix_PreTranslate34(&mat, &pos);
-        rdMatrix_PreMultiply34(&mat, &rot);
+        rdMatrix_PreMultiply34(&mat, &tilt);
+        rdMatrix_PreMultiply34(&mat, &spin);
+        rdMatrix_PreMultiply34(&mat, &jkHudWheel_aOrient[i]);
         rdMatrix_PreTranslate34(&mat, &negCenter);
 
+        rdModel3_k1pSkipNodeMesh = jkHudWheel_aSkip[i];
+        rdModel3_k1numSkipNodes = jkHudWheel_aNumNodes[i];
         rdThing_Draw(&jkHudWheel_aThings[i], &mat);
+        rdCache_Flush(); // draw now, while this model's skip list is active
+        rdModel3_k1pSkipNodeMesh = NULL;
+        rdModel3_k1numSkipNodes = 0;
     }
     jkHudWheel_bModelsDrawn = 1;
 }
 
 static void jkHudWheel_Rect(int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 
-static void jkHudWheel_Frame(int x, int y, int w, int h, int t, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
-{
-    jkHudWheel_Rect(x, y, w, t, r, g, b, a);
-    jkHudWheel_Rect(x, y + h - t, w, t, r, g, b, a);
-    jkHudWheel_Rect(x, y + t, t, h - 2 * t, r, g, b, a);
-    jkHudWheel_Rect(x + w - t, y + t, t, h - 2 * t, r, g, b, a);
-}
 
 void jkHudWheel_Draw(stdFont* pFont)
 {
@@ -657,16 +921,14 @@ void jkHudWheel_Draw(stdFont* pFont)
         int bin = jkHudWheel_aEntries[i];
         int bSel = (i == jkHudWheel_selected);
         int bModel = bModels && jkHudWheel_aModels[i];
-        int ox = x - L.box / 2 - L.border, oy = y - L.box / 2 - L.border;
-        int ow = L.box + L.border * 2;
-        int thick = bSel ? L.border * 2 : L.border;
 
-        if (!bModel)
-            jkHudWheel_Rect(x - L.box / 2, y - L.box / 2, L.box, L.box, 0x10, 0x10, 0x18, bSel ? 0xE6 : 0xB4);
-        if (bSel)
-            jkHudWheel_Frame(ox - L.border, oy - L.border, ow + L.border * 2, ow + L.border * 2, thick, 0xFF, 0xC8, 0x3C, 0xF0);
-        else
-            jkHudWheel_Frame(ox, oy, ow, ow, thick, 0x9C, 0x9C, 0xA8, 0xA0);
+        // Borderless slots: a background, warm and brighter for the selected one.
+        // Weapon models have theirs drawn in the 3D pass, under the model.
+        if (!bModel) {
+            uint8_t r, g, b, a;
+            jkHudWheel_SlotColors(bSel, &r, &g, &b, &a);
+            jkHudWheel_Rect(x - L.box / 2, y - L.box / 2, L.box, L.box, r, g, b, a);
+        }
 
         if (bModel)
             continue;

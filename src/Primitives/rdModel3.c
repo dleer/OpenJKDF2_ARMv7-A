@@ -1443,6 +1443,10 @@ int rdModel3_Draw(rdThing *pThing, rdMatrix34 *pPlacement)
     return 1;
 }
 
+// Added (K1)
+const uint8_t* rdModel3_k1pSkipNodeMesh = NULL;
+uint32_t rdModel3_k1numSkipNodes = 0;
+
 // MOTS altered (RGB aLights)
 void rdModel3_DrawHNode(rdHierarchyNode *pNode)
 {
@@ -1468,7 +1472,10 @@ void rdModel3_DrawHNode(rdHierarchyNode *pNode)
             curGeometryMode = RD_GEOMETRY_SOLID;
         }
 #endif
-        rdModel3_DrawMesh(&rdModel3_pCurGeoset->aMeshes[pNode->meshIdx], &pCurThing->paJointMatrices[pNode->idx]);
+        // Added (K1): per-draw list of hierarchy nodes whose mesh is hidden (children still
+        // drawn). Used by the weapon wheel to drop the hand from held-weapon models.
+        if (!(rdModel3_k1pSkipNodeMesh && pNode->idx < rdModel3_k1numSkipNodes && rdModel3_k1pSkipNodeMesh[pNode->idx]))
+            rdModel3_DrawMesh(&rdModel3_pCurGeoset->aMeshes[pNode->meshIdx], &pCurThing->paJointMatrices[pNode->idx]);
 
 #ifdef TARGET_TWL
         curGeometryMode = geoMode;

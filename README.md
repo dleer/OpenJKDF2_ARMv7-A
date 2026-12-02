@@ -36,7 +36,7 @@ Launch the app once first so Android creates the `files/` folder.
 | Back (Shield back arrow, Xbox View) | Map; hold for the pause menu |
 | Start (Shield ▶, Xbox Menu) | Pause menu |
 
-**Wheels:** hold Y or X for about a quarter of a second to open the weapon or Force power wheel. The game slows to quarter speed (single player), the left stick picks a slot, and releasing the button selects it. Weapons are shown as their actual 3D models (the selected one spins); Force powers use their HUD icons. A quick tap still does the button's normal job, on release. Items work as in the original game (d-pad up/down to choose, RB to use).
+**Wheels:** hold Y or X for about a quarter of a second to open the weapon or Force power wheel. The game slows to quarter speed (single player), the left stick picks a slot, and releasing the button selects it. Weapons are shown as their 3D pickup models, turned to a side view (the selected one spins); Force powers use their HUD icons. Slots have no borders; the selected one has a warm background. A quick tap still does the button's normal job, on release. Items work as in the original game (d-pad up/down to choose, RB to use).
 
 The layout only uses buttons the original Shield Controller has (the NVIDIA/Home button stays with Android). Bindings saved by an older build are kept: use *Setup → Controls → Joystick → Restore defaults* to switch to this layout. In menus, Back and B go back.
 
