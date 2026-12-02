@@ -8,6 +8,9 @@
 #include "Devices/sithSound.h"
 #include "Primitives/rdVector.h"
 #include "Win95/stdDisplay.h"
+#if defined(SDL2_RENDER)
+#include "SDL2_helper.h" // Added (K1): SDL_Surface pixels for menu post-draw effects
+#endif
 #include "Platform/stdControl.h"
 #include "Win95/Window.h"
 #include "Win95/stdGdi.h"
