@@ -29,7 +29,6 @@ enum jkGuiDecisionButton_t
 
 static char16_t render_level[256] = {0};
 static char16_t gamma_level[256] = {0};
-static char16_t hud_level[256] = {0};
 
 static char16_t slider_val_text[5] = {0};
 static char16_t slider_val_text_2[5] = {0};
@@ -41,7 +40,10 @@ void jkGuiDisplay_FramelimitDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffe
 void jkGuiDisplay_AnisotropyDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
 void jkGuiDisplay_MsaaDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
 
-// Added (K1): value labels for the anisotropy / MSAA sliders
+void jkGuiDisplay_HudScaleDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw);
+
+// Added (K1): value labels for the anisotropy / MSAA / HUD scale sliders
+static char16_t hud_text[64] = {0};
 static char16_t aniso_text[64] = {0};
 static char16_t msaa_text[64] = {0};
 
@@ -87,8 +89,9 @@ static jkGuiElement jkGuiDisplay_aElements[31] = {
     { ELEMENT_TEXTBOX,      0,            0, NULL,    100, {530, 335, 80, 20}, 1,  0, NULL, 0, 0, 0, {0}, 0},
 
     // 27
-    { ELEMENT_TEXT,        0,            0, "GUIEXT_HUD_SCALE",            2, {400, 365, 125, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
-    { ELEMENT_TEXTBOX,      0,            0, NULL,    100, {530, 365, 80, 20}, 1,  0, NULL, 0, 0, 0, {0}, 0},
+    // Added (K1): HUD scale is a 1x..4x slider (gamepad friendly, whole numbers)
+    { ELEMENT_TEXT,        0,            0, NULL,                       3, {400, 360, 230, 20},   1, 0, NULL,                        0, 0, 0, {0}, 0},
+    { ELEMENT_SLIDER,      0,            0, (const char*)3,             0, {390, 380, 245, 30}, 1, 0, NULL, jkGuiDisplay_HudScaleDraw, 0, slider_images, {0}, 0},
 
     { ELEMENT_TEXTBUTTON,  GUI_ADVANCED, 2, "GUI_ADVANCED",               3, {220, 430, 200, 40}, 1, 0, NULL,                        0, 0, 0, {0}, 0},
 
@@ -144,14 +147,11 @@ void jkGuiDisplay_Startup()
 
     jkGuiDisplay_aElements[26].wstr = gamma_level;
 
-    jkGuiDisplay_aElements[28].wstr = hud_level;
 
     ftmp = jkPlayer_ssaaMultiple;
     jk_snwprintf(render_level, 255, u"%.2f", ftmp);
     ftmp = jkPlayer_gamma;
     jk_snwprintf(gamma_level, 255, u"%.2f", ftmp);
-    ftmp = jkPlayer_hudScale;
-    jk_snwprintf(hud_level, 255, u"%.2f", ftmp);
 }
 
 void jkGuiDisplay_Shutdown()
@@ -195,6 +195,18 @@ static void jkGuiDisplay_SetOptionLabel(char16_t* pOut, const char* pKey, const 
     stdString_CharToWchar(value16, pValue, 15);
     value16[15] = 0;
     jk_snwprintf(pOut, 63, u"%ls: %ls", pLabel, value16);
+}
+
+void jkGuiDisplay_HudScaleDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw)
+{
+    int idx = jkGuiDisplay_aElements[28].selectedTextEntry;
+    if (idx < 0) idx = 0;
+    if (idx > 3) idx = 3;
+    jk_snwprintf(hud_text, 63, u"HUD scale: %dx", idx + 1);
+    jkGuiDisplay_aElements[27].wstr = hud_text;
+
+    jkGuiRend_SliderDraw(element, menu, vbuf, redraw);
+    jkGuiRend_UpdateAndDrawClickable(&jkGuiDisplay_aElements[27], menu, 1);
 }
 
 void jkGuiDisplay_AnisotropyDraw(jkGuiElement *element, jkGuiMenu *menu, tVBuffer *vbuf, int redraw)
@@ -335,8 +347,12 @@ int jkGuiDisplay_Show()
     jk_snwprintf(render_level, 255, u"%.2f", ftmp);
     ftmp = jkPlayer_gamma;
     jk_snwprintf(gamma_level, 255, u"%.2f", ftmp);
-    ftmp = jkPlayer_hudScale;
-    jk_snwprintf(hud_level, 255, u"%.2f", ftmp);
+    {
+        int hudIdx = (int)(jkPlayer_hudScale + 0.5f) - 1;
+        if (hudIdx < 0) hudIdx = 0;
+        if (hudIdx > 3) hudIdx = 3;
+        jkGuiDisplay_aElements[28].selectedTextEntry = hudIdx;
+    }
 
 continue_menu:
     v0 = jkGuiRend_DisplayAndReturnClicked(&jkGuiDisplay_menu);
@@ -379,17 +395,7 @@ continue_menu:
             jkPlayer_gamma = ftmp;
         }
 
-        stdString_WcharToChar(tmp, hud_level, 255);
-        if(_sscanf(tmp, "%f", &ftmp) != 1) {
-            jkPlayer_hudScale = 1.0;
-        }
-        else {
-            jkPlayer_hudScale = ftmp;
-        }
-
-        if (jkPlayer_hudScale > 100.0) {
-            jkPlayer_hudScale = 100.0;
-        }
+        jkPlayer_hudScale = (flex_t)(jkGuiDisplay_aElements[28].selectedTextEntry + 1);
         jkPlayer_K1_SnapHudScale(); // Added (K1)
 
         jkPlayer_WriteConf(jkPlayer_playerShortName);

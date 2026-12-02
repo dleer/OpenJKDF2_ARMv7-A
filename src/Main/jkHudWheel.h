@@ -5,9 +5,9 @@
 
 // Added (K1): weapon / Force power / item selection wheels for gamepads.
 //
-// Hold Y (weapons), X (Force powers) or RB (items) to open a wheel; the left stick
-// picks a slot and releasing the button selects it. A quick tap still performs
-// whatever the button is bound to (next weapon / activate / use item).
+// Hold Y (weapons) or X (Force powers) to open a wheel; the left stick picks a
+// slot and releasing the button selects it. A quick tap still performs whatever
+// the button is bound to (next weapon / activate).
 
 enum
 {
@@ -24,6 +24,9 @@ int jkHudWheel_FilterButton(int wheel, int bRawDown);
 void jkHudWheel_FilterStick(int* pStickX, int* pStickY);
 
 int jkHudWheel_IsOpen(void);
+
+// Draw the weapon models of an open weapon wheel (first-person/POV 3D pass).
+void jkHudWheel_DrawModels(void);
 
 // Draw the open wheel (GPU HUD pass).
 void jkHudWheel_Draw(stdFont* pFont);

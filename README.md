@@ -31,12 +31,12 @@ Launch the app once first so Android creates the `files/` folder.
 | L3 (click left stick) | Previous weapon |
 | R3 (click right stick) | Fists or lightsaber (melee) |
 | LB | Use selected Force power (hold for Grip, Lightning…) |
-| RB | Use selected item; hold for the item wheel |
+| RB | Use selected item |
 | D-pad left/right, up/down | Choose Force power, choose item |
 | Back (Shield back arrow, Xbox View) | Map; hold for the pause menu |
 | Start (Shield ▶, Xbox Menu) | Pause menu |
 
-**Wheels:** hold Y, X or RB for about a quarter of a second to open the weapon, Force power or item wheel. The game slows to quarter speed (single player), the left stick picks a slot, and releasing the button selects it. A quick tap still does the button's normal job, on release.
+**Wheels:** hold Y or X for about a quarter of a second to open the weapon or Force power wheel. The game slows to quarter speed (single player), the left stick picks a slot, and releasing the button selects it. Weapons are shown as their actual 3D models (the selected one spins); Force powers use their HUD icons. A quick tap still does the button's normal job, on release. Items work as in the original game (d-pad up/down to choose, RB to use).
 
 The layout only uses buttons the original Shield Controller has (the NVIDIA/Home button stays with Android). Bindings saved by an older build are kept: use *Setup → Controls → Joystick → Restore defaults* to switch to this layout. In menus, Back and B go back.
 
@@ -60,7 +60,7 @@ In menus, the d-pad or left stick moves between controls and adjusts a highlight
 - *MSAA alpha to coverage*: with MSAA on, also smooths the edges of see-through textures (grates, fences, railings).
 - *Anisotropic filtering* (Off / 2x / 4x / 8x / 16x): keeps textures sharp at steep angles. Needs *Texture filtering* (Display page) on.
 - *Anti-aliasing (MSAA)* (Off / 2x / 4x): smooths polygon edges. Can't run together with SSAO: turning MSAA on turns SSAO off, and turning SSAO on turns MSAA off.
-- *Integer menu and HUD scaling* (on by default): draws the 640×480 menus at the largest whole-number scale that fits (2× = 1280×960 on a 1080p screen), so every menu pixel is the same size, instead of stretching them to the full height (2.25×, uneven pixels). The in-game HUD follows suit: the *HUD scale* setting is rounded to a whole number (default 2), and the classic full-screen HUD path uses 2× instead of 2.25× at 1080p. The in-game 2D buffer is also kept at the full window size; it used to be 960 lines tall and stretched to 1080, which added a 1.125× resample to everything in the HUD. Saved for all players. The multiplayer character screen still uses the full-height layout.
+- *Integer menu and HUD scaling* (on by default): draws the 640×480 menus at the largest whole-number scale that fits (2× = 1280×960 on a 1080p screen), so every menu pixel is the same size, instead of stretching them to the full height (2.25×, uneven pixels). The in-game HUD follows suit: *Setup → Display → HUD scale* is a 1×–4× slider (default 2×), and the classic full-screen HUD path uses 2× instead of 2.25× at 1080p. The in-game 2D buffer is also kept at the full window size; it used to be 960 lines tall and stretched to 1080, which added a 1.125× resample to everything in the HUD. Saved for all players. The multiplayer character screen still uses the full-height layout.
 - *Skip GL error checking*: asks the driver for a `KHR_no_error` context, which skips per-call error checks (less CPU per draw call). Applies immediately (the GL context is recreated) and is saved for all players. The log says `GL error checking off (KHR_no_error)` when the driver accepted it.
 
   With *Texture filtering* on, the world's 256-color textures are converted to true color once when they load, with mipmaps, instead of looking up the palette for every pixel. It looks the same up close and shimmers less in the distance.

@@ -1382,12 +1382,16 @@ void Window_SdlUpdate()
     }
 
     // HACK: Escape key for controllers
-    int bEscNow = stdControl_bControllerEscapeKey || Window_k1BackEscape;
-    if (bEscNow && !stdControl_bControllerEscapeKey_last) {
+    // Back keeps its own edge latch: stdControl_ReadControls() also rewrites
+    // stdControl_bControllerEscapeKey_last, which re-fired a held Back every frame.
+    static int Window_k1BackEscLast = 0;
+    int bBackEdge = Window_k1BackEscape && !Window_k1BackEscLast;
+    Window_k1BackEscLast = Window_k1BackEscape;
+    if ((stdControl_bControllerEscapeKey && !stdControl_bControllerEscapeKey_last) || bBackEdge) {
         Window_msg_main_handler(g_hWnd, WM_KEYFIRST, VK_ESCAPE, 0);
         Window_msg_main_handler(g_hWnd, WM_CHAR, VK_ESCAPE, 0);
     }
-    stdControl_bControllerEscapeKey_last = bEscNow;
+    stdControl_bControllerEscapeKey_last = stdControl_bControllerEscapeKey;
     
     if (Window_resized)
     {

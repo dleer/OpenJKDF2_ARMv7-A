@@ -29,6 +29,7 @@
 #include "World/sithWorld.h"
 #include "World/sithSector.h"
 #include "Primitives/rdMatrix.h"
+#include "Main/jkHudWheel.h" // Added (K1)
 #include "Devices/sithControl.h"
 #include "Main/jkHudInv.h"
 #include "Main/jkGame.h"
@@ -1134,6 +1135,15 @@ void jkPlayer_DrawPov()
         rdCache_Flush(); // Added: force polyline to be underneath model
 #endif
         rdSetZBufferMethod(RD_ZBUFFER_READ_WRITE);
+#endif
+
+        // Added (K1): weapon wheel models, in front of everything
+#if defined(SDL2_RENDER)
+        if (jkHudWheel_IsOpen()) {
+            std3D_ClearZBuffer();
+            jkHudWheel_DrawModels();
+            rdCache_Flush();
+        }
 #endif
     }
 }
