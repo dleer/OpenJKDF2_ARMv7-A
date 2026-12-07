@@ -50,6 +50,8 @@ In menus, the d-pad or left stick moves between controls and adjusts a highlight
 
 **Rendering.** How the renderer works on the Tegra K1, what was optimized and why, and how to read the profiler: see [docs/K1_RENDERING.md](docs/K1_RENDERING.md).
 
+**Working on this fork (agents and contributors).** Goals, the owner's requirements, the build and test loop, a code map and lessons learned: see [AGENTS.md](AGENTS.md).
+
 **Rendering options** (*Setup → Display → Advanced*, all off by default):
 - *Single-pass combine*: composites the scene in one pass instead of several. Same image, less memory traffic. Used when bloom and SSAO are off.
 - *10-bit scene color*: stores the scene as RGB10_A2 (still 32 bits per pixel) to reduce banding when gamma is raised. Translucent surfaces look slightly brighter in this mode, because the scene's alpha can't be kept at 2 bits.
